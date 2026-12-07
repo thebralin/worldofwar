@@ -1,0 +1,497 @@
+/* Стиль интерфейса — вариант D (см. AI/ART_DIRECTION.md) */
+:root {
+  --panel: rgba(10, 13, 18, 0.9);
+  --border: rgba(255, 255, 255, 0.14);
+  --text: #e9ecef;
+  --muted: #9aa4ae;
+  --pos: #7ee787;
+  --neg: #ff7b72;
+  --accent: #ffd34d;
+  --btn: #1d232b;
+  --font: 'Roboto Condensed', 'Arial Narrow', sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #111c2a; font-family: var(--font); color: var(--text); user-select: none; }
+#map, #labels { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#map { cursor: default; touch-action: none; }
+#labels { pointer-events: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+/* #ui масштабируется через zoom (Game.applyScale), поэтому 100vh/100vw внутри него больше экрана.
+   Для размеров «от экрана» использовать только --vw/--vh — это реальный экран в масштабе интерфейса. */
+#ui { --vw: calc(100vw / var(--z, 1.2)); --vh: calc(100vh / var(--z, 1.2)); }
+#ui > * { pointer-events: auto; }
+button { font-family: var(--font); color: var(--text); }
+
+.p { background: var(--panel); border: 1px solid var(--border); }
+.h { font-weight: 700; font-size: 16px; line-height: 1.15; }
+.k { color: var(--muted); }
+.small { font-size: 12px; }
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+.flag { flex-shrink: 0; display: block; }
+
+.splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #0b1119; }
+.splash .title { font-size: 44px; font-weight: 700; letter-spacing: 12px; }
+.splash .err { color: var(--neg); max-width: 520px; text-align: center; }
+
+/* шапка страны не заходит под панель времени (≈ 340px справа): чип исследования сжимается первым */
+.topleft { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; align-items: stretch; pointer-events: none; max-width: calc(var(--vw) - 364px); }
+.topleft > .research-chip { min-width: 0; flex: 0 1 auto; overflow: hidden; }
+.topleft > .research-chip .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
+.topleft > .research-chip .rc-body { min-width: 0; }
+.topleft > .resources, .topleft > .tl-col { flex: none; }
+.topleft > * { pointer-events: auto; }
+/* список войн висит под шапкой страны и не растягивает соседние панели (плейтест 3) */
+.tl-col { position: relative; }
+.tl-col > .wars { position: absolute; top: calc(100% + 6px); left: 0; min-width: 100%; width: max-content; max-width: 300px; max-height: calc(var(--vh) * 0.4); overflow-y: auto; }
+
+/* важные уведомления: война, вступление союзников, предложения — висят до закрытия */
+.notices { position: absolute; left: 50%; top: 88px; transform: translateX(-50%); width: min(400px, calc(var(--vw) - 32px)); display: flex; flex-direction: column; gap: 4px; pointer-events: none !important; }
+.notice { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-left: 3px solid var(--accent); pointer-events: auto; animation: tin 0.2s ease-out; }
+.notice.bad { border-left-color: var(--neg); }
+.notice.good { border-left-color: var(--pos); }
+.notice .nt-title { font-weight: 700; font-size: 14px; }
+.notice .x { width: 22px; height: 22px; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); flex-shrink: 0; }
+.notice .x:hover { color: var(--text); }
+.menu button.has-badge { position: relative; }
+.badge-n { position: absolute; top: 3px; right: 10px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--neg); color: #111; font-size: 11px; line-height: 16px; text-align: center; }
+.country { display: flex; align-items: center; gap: 10px; padding: 6px 12px 6px 6px; }
+.resources { display: flex; align-items: center; padding: 0 2px; }
+.res { display: flex; align-items: center; gap: 5px; padding: 0 10px; height: 100%; border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.res:first-child { border-left: none; }
+.res b { font-size: 14px; }
+.res span { font-size: 12px; }
+
+.time { position: absolute; right: 8px; top: 8px; display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; }
+.time .date { text-align: right; min-width: 120px; }
+.btns { display: flex; gap: 3px; }
+.sq { width: 30px; height: 30px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.18); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.sq:hover { background: #2a313a; }
+.sq.accent { background: var(--accent); border-color: #000; }
+.sq.accent:hover { background: #ffe07a; }
+.sq.blink { animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: 0.55; } }
+.pips { display: flex; gap: 3px; }
+.pips span { width: 6px; height: 16px; background: rgba(255, 255, 255, 0.2); cursor: pointer; }
+.pips span.on { background: var(--text); }
+
+.province { position: absolute; left: 8px; bottom: 8px; width: 270px; }
+.province .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 10px; background: rgba(255, 255, 255, 0.06); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.province .x { width: 24px; height: 24px; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.province .x:hover { color: var(--text); }
+.province .owner { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.province .owner .link { font-size: 14px; }
+.province .owner-acts { padding: 4px 10px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 8px 10px; font-size: 12px; }
+.grid3 b { font-size: 13px; }
+.province .foot { padding: 0 10px 8px; }
+
+.menu { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; }
+.menu button { width: 72px; height: 50px; background: transparent; border: none; border-right: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; cursor: pointer; }
+.menu button:last-child { border-right: none; }
+.menu button:hover:not(:disabled) { background: #2a313a; }
+.menu button.active { background: #2a313a; }
+.menu button:disabled { cursor: default; opacity: 0.45; }
+
+.pick { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.pick > * { pointer-events: auto; }
+.pickbar { padding: 8px 18px; text-align: center; }
+.pickcard { display: flex; align-items: center; gap: 12px; padding: 8px; min-width: 340px; }
+.pickcard .grow { flex-grow: 1; }
+.play { height: 36px; padding: 0 22px; background: #8f2f29; border: 1px solid #000; font-weight: 700; font-size: 15px; cursor: pointer; }
+.play:hover { background: #a8382f; }
+
+.hovertip { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); padding: 3px 10px; background: rgba(10, 13, 18, 0.7); font-size: 13px; pointer-events: none !important; white-space: nowrap; }
+
+/* ---------- этап 2: армии, войны ---------- */
+.row { display: flex; align-items: center; gap: 8px; }
+.gap { gap: 6px; }
+.grow { flex-grow: 1; }
+.ml { margin-left: 8px; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+button:disabled { cursor: default; }
+
+/* высота фиксирована — текст в одну строку и кнопка не сжимается (плейтест 5: перенос вылезал за рамку кнопки) */
+.mini { height: 22px; padding: 0 8px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.2); font-size: 12px; cursor: pointer; white-space: nowrap; flex: none; }
+.nowrap { white-space: nowrap; flex: none; }
+.mini:hover { background: #2a313a; }
+.mini.red { background: #8f2f29; border-color: #000; }
+.mini.red:hover { background: #a8382f; }
+.btn { height: 32px; padding: 0 14px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.18); font-size: 14px; cursor: pointer; }
+.btn:hover:not(:disabled) { background: #2a313a; }
+.btn-red { height: 32px; padding: 0 14px; background: #8f2f29; border: 1px solid #000; font-weight: 700; font-size: 14px; cursor: pointer; }
+.btn-red:hover:not(:disabled) { background: #a8382f; }
+.btn-red:disabled, .btn:disabled { opacity: 0.45; }
+
+/* плейтест 5: много войн — список прокручивается, а не уезжает вниз под панель провинции */
+.wars { padding: 4px 8px 6px; width: 100%; max-height: max(84px, calc(var(--vh) - 570px)); overflow-y: auto; }
+.wars-h { font-size: 11px; letter-spacing: 1.5px; color: var(--neg); font-weight: 700; padding: 2px 0 4px; }
+.war-row { display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 2px 0; }
+
+.side { position: absolute; right: 8px; top: 62px; width: 280px; }
+.side .bar, .modal .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 6px 6px 10px; background: rgba(255, 255, 255, 0.06); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.side .x { width: 24px; height: 24px; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.urow { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.num { min-width: 46px; text-align: right; }
+.stats { display: flex; align-items: center; gap: 5px; }
+.state { font-size: 13px; padding: 4px 6px; background: rgba(255, 255, 255, 0.05); display: flex; align-items: center; }
+.state.bad { color: var(--neg); }
+.hint { line-height: 1.35; }
+.sect { padding: 6px 10px; font-size: 12px; font-weight: 700; letter-spacing: 1px; background: rgba(255, 255, 255, 0.06); border-top: 1px solid rgba(255, 255, 255, 0.1); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.fc-row { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+.fc-bar { display: flex; height: 8px; border: 1px solid #000; }
+
+.occ { padding: 4px 10px; color: var(--neg); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.armies { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 10px 8px; }
+.army-chip { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 12px; cursor: pointer; }
+.army-chip:hover { background: #2a313a; }
+.recruit { padding: 6px 10px 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 5px; }
+.unit-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 12px; cursor: pointer; }
+.unit-btn:hover:not(:disabled) { background: #2a313a; }
+.unit-btn:disabled { opacity: 0.4; }
+.unit-btn .cost { font-size: 10px; color: var(--muted); }
+
+/* ширина — не больше места справа от нижнего меню (~460px по центру), иначе тосты наезжали на меню (плейтест 5) */
+.toasts { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; pointer-events: none !important; max-width: min(380px, calc((var(--vw) - 470px) / 2)); }
+.toast { padding: 6px 10px; font-size: 13px; border-left: 3px solid var(--muted); animation: tin 0.2s ease-out; }
+/* плейтест 5: уведомления и тосты — поверх всех панелей (у панелей z-index нет), но под окнами (.modal-bg — 4);
+   кликабельные — показывают место на карте */
+.notices, .toasts { z-index: 3; }
+.toast.click { pointer-events: auto; cursor: pointer; }
+.toast.click:hover, .notice .click:hover .nt-title { text-decoration: underline; }
+.notice .click { cursor: pointer; }
+.lands { display: flex; flex-direction: column; gap: 4px; }
+.lands-list { max-height: min(220px, calc(var(--vh) * 0.3)); }
+.toast.good { border-left-color: var(--pos); }
+.toast.bad { border-left-color: var(--neg); }
+.toast.info { border-left-color: var(--accent); }
+@keyframes tin { from { opacity: 0; transform: translateX(10px); } }
+
+/* Окна (редизайн 2026-11-25): шапка с ресурсами/временем и нижнее меню остаются видимыми и нажимаемыми
+   поверх затемнения — можно сразу переключиться в другое окно или поставить паузу. Окно — между ними. */
+.modal-bg { position: absolute; inset: 0; z-index: 4; padding: 78px 12px 70px; background: rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: center; }
+.topleft, .time, .menu { z-index: 5; }
+.modal { width: 360px; background: rgba(10, 13, 18, 0.96); }
+
+/* ---------- меню и LAN ---------- */
+.menu-screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5, 8, 12, 0.45); }
+.menu-box { width: 340px; padding: 22px; display: flex; flex-direction: column; gap: 10px; }
+.logo { font-size: 32px; font-weight: 700; letter-spacing: 8px; text-align: center; }
+.center { text-align: center; }
+.big { height: 42px; font-size: 16px; }
+.sep { height: 1px; background: rgba(255, 255, 255, 0.12); margin: 6px 0; }
+.inp { height: 34px; padding: 0 10px; background: #0b0f14; border: 1px solid rgba(255, 255, 255, 0.25); color: var(--text); font-family: var(--font); font-size: 15px; outline: none; }
+.inp:focus { border-color: var(--accent); }
+code { font-family: Consolas, monospace; font-size: 12px; color: var(--accent); }
+.lobby { width: 420px; }
+.lobby .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; background: rgba(255, 255, 255, 0.06); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.lp-row { display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 3px 0; }
+.lp-row b.me { color: var(--accent); }
+.noflag { width: 22px; height: 15px; border: 1px dashed rgba(255, 255, 255, 0.3); }
+.tag { font-size: 10px; padding: 1px 5px; background: var(--accent); color: #111; font-weight: 700; }
+.addr { padding: 6px 8px; background: rgba(255, 211, 77, 0.08); border: 1px solid rgba(255, 211, 77, 0.3); line-height: 1.6; }
+.addr code { display: block; font-size: 14px; }
+.play:disabled { opacity: 0.45; cursor: default; }
+.netbadge { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.netbadge .dot { width: 8px; height: 8px; border-radius: 50%; }
+.netbadge .dot.on { background: var(--pos); }
+.netbadge .dot.off { background: var(--neg); }
+.np { display: flex; align-items: center; gap: 4px; }
+
+/* обучение и разделение */
+.training { padding: 6px 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 4px; }
+.tr-row { display: flex; align-items: center; gap: 6px; }
+.tr-list { display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; }
+.tr-row .x, .cb-cancel { width: 18px; height: 18px; flex: none; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); padding: 0; }
+.tr-row .x:hover, .cb-cancel:hover { color: var(--neg); }
+.tr-bar { width: 70px; height: 5px; background: rgba(255, 255, 255, 0.12); }
+.tr-bar > div { height: 5px; background: var(--accent); }
+.mini.detach { height: 18px; padding: 0 5px; font-size: 11px; margin-left: 4px; }
+
+/* города, меню, сохранения */
+.ml-auto { margin-left: auto; }
+.citybar { display: flex; align-items: center; gap: 6px; padding: 5px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.citybar .ml-auto { display: flex; align-items: center; gap: 3px; }
+.badge { font-weight: 700; padding: 1px 6px; font-size: 12px; }
+.badge.cap { background: var(--accent); color: #111; }
+.badge.city { background: #f2efe6; color: #111; }
+.mini.on { background: var(--accent); color: #111; border-color: #000; }
+.saves { display: flex; flex-direction: column; gap: 4px; }
+.save-row { display: flex; align-items: center; gap: 4px; }
+/* выбор сценария (меню, лобби) */
+.sc-list { display: flex; flex-direction: column; gap: 3px; }
+.sc-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 5px 8px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; text-align: left; font-size: 13px; color: inherit; }
+.sc-row:hover:not(:disabled) { background: #2a313a; }
+.sc-row:disabled { cursor: default; }
+.sc-row.on { border-color: var(--accent); background: rgba(255, 211, 77, 0.08); box-shadow: inset 2px 0 0 var(--accent); }
+.sc-row .k { line-height: 1.25; }
+.save-load { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 8px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.16); cursor: pointer; text-align: left; font-size: 13px; }
+.save-load:hover { background: #2a313a; }
+.file { display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.modal .x { width: 24px; height: 24px; background: transparent; border: none; cursor: pointer; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.modal { width: 400px; }
+
+/* ---------- этап 3: наука и экономика ---------- */
+.research-chip { display: flex; align-items: center; gap: 6px; padding: 0 10px; cursor: pointer; color: var(--text); font-family: var(--font); min-width: 150px; text-align: left; }
+.research-chip:hover { background: rgba(30, 36, 44, 0.95); }
+.research-chip.idle { border-color: var(--accent); animation: blink 1.6s ease-in-out infinite; }
+.rc-body { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.rc-bar { width: 110px; height: 4px; background: rgba(255, 255, 255, 0.15); display: block; }
+.rc-bar span { display: block; height: 4px; background: #b99cf0; }
+.modal.wide { width: min(980px, 100%); max-height: 100%; display: flex; flex-direction: column; }
+.modal { max-height: 100%; overflow-y: auto; }
+.modal.wide .body { overflow-y: auto; min-height: 0; }
+.tech-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.tech-col { display: flex; flex-direction: column; gap: 6px; }
+.tech-branch { font-weight: 700; font-size: 13px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; padding-bottom: 2px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.tech { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 7px 8px; text-align: left; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.14); cursor: pointer; position: relative; }
+.tech:disabled { cursor: default; }
+.tech.available:hover { background: #2a313a; border-color: rgba(255, 255, 255, 0.35); }
+.tech.done { background: rgba(126, 231, 135, 0.08); border-color: rgba(126, 231, 135, 0.4); }
+.tech.current { border-color: var(--accent); background: rgba(255, 211, 77, 0.08); }
+.tech.locked, .tech.future { opacity: 0.5; }
+.tech-name { font-weight: 700; font-size: 14px; }
+.tech-desc { font-size: 12px; color: #c7d0d8; line-height: 1.3; }
+.tech-foot { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; }
+.tech-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.1); }
+.tech-bar span { display: block; height: 3px; background: var(--accent); }
+.eco-top { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.eco-box { padding: 8px 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 4px; }
+.res-row { display: flex; flex-direction: column; font-size: 13px; }
+.city-list { display: flex; flex-direction: column; gap: 3px; }
+.city-row { display: flex; align-items: center; gap: 10px; padding: 5px 8px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer; text-align: left; }
+.city-row:hover { background: #2a313a; }
+.cr-name { font-weight: 700; font-size: 14px; min-width: 130px; }
+.buildings { padding: 6px 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 5px; }
+.b-have { display: flex; flex-wrap: wrap; gap: 4px; }
+.b-chip { font-size: 12px; padding: 2px 7px; background: rgba(126, 231, 135, 0.12); border: 1px solid rgba(126, 231, 135, 0.35); }
+.b-chip.building { background: rgba(255, 211, 77, 0.1); border-color: rgba(255, 211, 77, 0.4); }
+.b-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.b-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 4px 6px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.14); cursor: pointer; font-size: 12px; text-align: left; }
+.b-opt:hover:not(:disabled) { background: #2a313a; }
+.b-opt:disabled { opacity: 0.45; }
+.b-opt .cost { font-size: 10px; color: var(--muted); }
+.mini.accent-btn { background: var(--accent); color: #111; border-color: #000; font-weight: 700; }
+.province { max-height: calc(var(--vh) - 80px); overflow-y: auto; overflow-x: hidden; }
+/* вкладки панели своего города (редизайн 2026-11-25): квадратные, активная — акцентная полоса снизу */
+.tabs { display: flex; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.2); }
+.tabs button { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; gap: 5px; background: transparent; border: none; border-right: 1px solid rgba(255, 255, 255, 0.06); font-size: 13px; color: var(--muted); cursor: pointer; padding: 0 4px; }
+.tabs button:last-child { border-right: none; }
+.tabs button:hover { color: var(--text); background: rgba(255, 255, 255, 0.04); }
+.tabs button.on { color: var(--text); font-weight: 700; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 -2px 0 var(--accent); }
+.tab-n { min-width: 16px; height: 15px; padding: 0 4px; font-size: 11px; line-height: 15px; font-weight: 700; background: #39424d; color: var(--text); }
+.tab-n.busy { background: var(--accent); color: #111; }
+/* верх панели с вкладками закреплён (высота — как у самой длинной вкладки), высота — по содержимому:
+   при переключении вкладок полоса вкладок не прыгает, а короткий «Обзор» не закрывает карту пустым фоном */
+.province.tabbed { --ph: min(440px, calc(var(--vh) - 80px)); bottom: auto; top: calc(var(--vh) - 8px - var(--ph)); max-height: var(--ph); display: flex; flex-direction: column; overflow: hidden; }
+.province.tabbed > * { flex: none; }
+.province.tabbed > .tab-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.tab-body > .recruit:first-child, .tab-body > .buildings:first-child { border-top: none; }
+.buildings .sb-sel.wide { min-width: 0; max-width: none; }
+
+/* ---------- дипломатия ---------- */
+.diplo { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 10px; min-height: 380px; }
+.d-list { display: flex; flex-direction: column; gap: 2px; max-height: calc(var(--vh) * 0.58); overflow-y: auto; }
+.d-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer; text-align: left; font-size: 13px; }
+.d-row:hover { background: #2a313a; }
+.d-search { position: sticky; top: 0; z-index: 1; padding: 5px 7px; background: #11161d; color: var(--text); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 0; font-family: var(--font); font-size: 13px; outline: none; }
+.d-search:focus { border-color: var(--accent); }
+.d-row.on { border-color: var(--accent); background: rgba(255, 211, 77, 0.08); }
+.d-tags { display: flex; gap: 2px; }
+.d-tags span { font-size: 10px; padding: 0 4px; font-weight: 700; }
+.tag-war { background: #8f2f29; color: #fff; }
+.tag-ok { background: #2f6b3a; color: #fff; }
+.tag-n { background: #39424d; color: #e9ecef; }
+.d-op { min-width: 38px; text-align: right; }
+.d-detail { padding: 4px 4px 4px 10px; border-left: 1px solid rgba(255, 255, 255, 0.08); }
+.d-bigop { font-size: 26px; font-weight: 700; }
+.d-actions { display: flex; flex-direction: column; gap: 5px; }
+.d-act { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 8px; align-items: center; }
+.btn.good { border-color: var(--pos); }
+.incoming { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: rgba(255, 211, 77, 0.08); border: 1px solid rgba(255, 211, 77, 0.35); }
+
+/* ---------- эпохи III–VI ---------- */
+.mini.future { opacity: 0.55; }
+.modal .body > .row.gap { flex-wrap: wrap; }
+.b-opt.up { border-color: rgba(231, 194, 90, 0.55); }
+.b-opt.up b { color: #e7c25a; }
+.cost.warn { color: #e7c25a; }
+
+/* ---------- флот и правители ---------- */
+.ruler-card { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12); }
+.b-chip.bad { border-color: rgba(255, 123, 114, 0.6); color: #ffb3ad; }
+.legit { display: flex; align-items: center; gap: 8px; }
+.legit .rc-bar { height: 6px; }
+.link { background: none; border: 0; padding: 0; color: #e7c25a; cursor: pointer; text-align: left; font-family: inherit; }
+.link:hover { text-decoration: underline; }
+.unit-btn.ship { flex: 1; }
+.legit .rc-bar { width: auto; }
+.legit .rc-bar span { height: 6px; }
+
+/* ---------- города, корпуса, мульти-выделение (2026-11-19) ---------- */
+.city-growth { display: flex; flex-direction: column; gap: 3px; padding: 6px 10px; }
+.city-growth .rc-bar { width: auto; height: 5px; }
+.city-growth .rc-bar span { height: 5px; background: #7ee787; }
+.row.wrap { flex-wrap: wrap; }
+.multi-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.multi-row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.1); font-size: 13px; text-align: left; cursor: pointer; color: var(--text); font-family: inherit; }
+.multi-row:hover { background: #2a313a; }
+.corps-chip { display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; background: rgba(231, 194, 90, 0.06); border: 1px solid rgba(231, 194, 90, 0.35); }
+.army-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; }
+.army-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.corps-detail { display: flex; flex-direction: column; gap: 6px; }
+.city-row.on { border-color: var(--accent); background: #2a313a; }
+.order-banner { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); padding: 8px 14px; font-size: 14px; border: 1px solid var(--accent); color: var(--accent); pointer-events: none; }
+@media (max-width: 700px) { .army-grid { grid-template-columns: 1fr; } }
+
+/* ---------- боковая панель «Армия» (2026-11-20) ---------- */
+.sidebar { position: absolute; right: 8px; top: 62px; width: 250px; max-height: calc(var(--vh) - 250px); display: flex; flex-direction: column; }
+.sidebar .bar { display: flex; justify-content: space-between; align-items: center; padding: 5px 6px 5px 10px; background: rgba(255, 255, 255, 0.06); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.sidebar .x { width: 22px; height: 22px; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.sb-body { overflow-y: auto; min-height: 0; }
+.sb-pad { padding: 4px 8px; }
+.sb-corps { border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.sb-head { display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 2px; background: rgba(231, 194, 90, 0.05); }
+.sb-tog { width: 18px; height: 20px; background: transparent; border: none; color: var(--muted); cursor: pointer; padding: 0; }
+.sb-title { background: transparent; border: none; text-align: left; cursor: pointer; padding: 2px 0; font-size: 13px; color: var(--text); font-family: inherit; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+span.sb-title { cursor: default; padding-left: 6px; }
+.sb-army { display: flex; align-items: center; gap: 6px; padding: 2px 6px 2px 22px; font-size: 12px; cursor: pointer; }
+.sb-army:hover { background: rgba(255, 255, 255, 0.05); }
+.sb-army.on { background: rgba(255, 211, 77, 0.12); box-shadow: inset 2px 0 0 var(--accent); }
+.sb-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+.sb-morale { width: 26px; height: 4px; background: rgba(255, 255, 255, 0.12); flex: none; }
+.sb-morale span { display: block; height: 4px; background: var(--pos); }
+.sb-morale span.low { background: var(--neg); }
+.sb-army .num { min-width: 40px; }
+.sb-sel { height: 18px; max-width: 58px; background: var(--btn); color: var(--text); border: 1px solid rgba(255, 255, 255, 0.2); font-family: inherit; font-size: 11px; }
+/* панели выбора армии/флота/группы встают левее открытой боковой панели */
+/* top 104px: при открытой «Армии» панель встаёт под шапку, а не под плашку исследования (плейтест 5) */
+#ui.sb-open > .side { right: 266px; top: 104px; max-height: calc(var(--vh) - 180px); overflow-y: auto; }
+/* плейтест 5: справа открыты и «Армия», и панель армии/провинции — уведомления встают посередине свободного места
+   (между списком войн слева, ~310px, и панелью справа, vw − 554px), а не наезжают на панель */
+#ui.sb-open:has(> .side) > .notices { left: calc((var(--vw) - 244px) / 2); width: min(400px, calc(var(--vw) - 880px)); }
+
+.center-row { justify-content: center; margin-top: 4px; }
+/* в баннере стрелки есть кнопка «Готово» */
+.order-banner .mini { pointer-events: auto; }
+.order-banner:has(.mini) { pointer-events: auto; }
+
+/* мирная конференция */
+/* справа, под часами (плейтест 5: слева на неё наезжали список войн и панель провинции) */
+.conf { position: absolute; right: 8px; top: 62px; width: 380px; max-height: calc(var(--vh) - 140px); display: flex; flex-direction: column; border-color: var(--accent); }
+.conf .bar { display: flex; align-items: center; padding: 6px 10px; background: rgba(255, 211, 77, 0.1); border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+/* плейтест 5: без min-height:0 тело не сжималось и панель уезжала за край экрана вместе с кнопками */
+.conf .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.conf-got { overflow-wrap: anywhere; }
+.conf-parts { display: flex; flex-direction: column; gap: 2px; }
+.conf-turn { background: rgba(255, 211, 77, 0.12); box-shadow: inset 2px 0 0 var(--accent); padding-left: 4px; }
+.conf-list { max-height: min(300px, 32vh); }
+/* цвет корпуса (как его маршруты на карте) */
+.corps-sw { display: inline-block; width: 9px; height: 9px; margin-right: 5px; border: 1px solid #000; vertical-align: 0; }
+/* свёрнутые панели (плейтест 5, ui/Collapse.tsx): видна только полоса заголовка */
+.p.collapsed > :not(.bar):not(.wars-h) { display: none !important; }
+.province.tabbed.collapsed { top: auto; bottom: 8px; }
+.collapse-btn { width: 22px; height: 22px; padding: 0; background: transparent; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
+.collapse-btn:hover { color: var(--text); }
+.sidebar .bar .row.gap { gap: 3px; }
+.sidebar .bar .mini { padding: 0 6px; }
+.wars-h .collapse-btn { width: 18px; height: 16px; }
+.notice-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; pointer-events: auto; color: var(--muted); }
+.notice-head .grow { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+/* общий класс: длинный текст в одну строку обрезается многоточием, а не вылезает за рамку */
+.ell { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.conf-part { padding: 2px 0; }
+
+/* быстрые приказы корпусу в боковой панели */
+.sb-quick { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 6px 4px 22px; }
+.sb-quick .mini { padding: 1px 5px; font-size: 11px; }
+
+/* шаблоны дивизий (ui/Templates.tsx) */
+.tpl { display: flex; gap: 12px; align-items: flex-start; }
+.tpl-list { width: 190px; flex: none; display: flex; flex-direction: column; gap: 3px; }
+.tpl-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 5px 8px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.12); color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.tpl-item.on { border-color: var(--accent); background: rgba(255, 211, 77, 0.1); }
+.tpl-edit { flex: 1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tpl-row { padding: 2px 0; }
+.tpl-n { width: 26px; text-align: center; }
+.tpl-sum { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); }
+.tpl-help { line-height: 1.4; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 6px; }
+.div-recruit { margin-top: 2px; }
+.conf-got { padding-left: 24px; line-height: 1.3; }
+
+/* сделки */
+.deal-grid { display: grid; grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr); gap: 10px; }
+.deal-side, .deal-mid { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); }
+.deal-items { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; }
+.deal-t { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.deal-t.dis { opacity: 0.5; cursor: default; }
+.deal-verdict { font-size: 15px; }
+.warn-t { color: #e7c25a; }
+.inp.sm { width: 64px; height: 24px; font-size: 13px; padding: 0 6px; }
+.deal-banner { pointer-events: auto !important; display: flex; align-items: center; }
+@media (max-width: 760px) { .deal-grid { grid-template-columns: 1fr; } }
+
+/* режимы карты */
+.mm-wrap { position: relative; }
+.mm-pop { position: absolute; bottom: calc(100% + 6px); right: 0; width: 170px; display: flex; flex-direction: column; }
+.menu .mm-pop button.mm-item { width: auto; height: 28px; flex-direction: row; justify-content: flex-start; gap: 8px; padding: 0 10px; font-size: 13px; border-right: none; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.menu .mm-pop button.mm-item.on { background: #2a313a; box-shadow: inset 2px 0 0 var(--accent); }
+.mm-legend { position: absolute; bottom: 0; left: calc(100% + 6px); width: max-content; max-width: 220px; padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
+.mm-sw { width: 12px; height: 12px; border: 1px solid #000; flex: none; }
+
+/* очередь построек */
+.b-chip.queued { background: rgba(140, 180, 232, 0.1); border-color: rgba(140, 180, 232, 0.4); color: var(--text); font-family: inherit; cursor: pointer; }
+.b-chip.queued:hover { border-color: var(--neg); }
+.sb-sel.wide { max-width: 200px; height: 22px; font-size: 12px; }
+
+/* военная усталость */
+.exh { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.exh-bar { position: relative; width: 70px; height: 5px; background: rgba(255, 255, 255, 0.12); }
+.exh-bar span { display: block; height: 5px; background: var(--muted); }
+.exh-bar span.warn { background: #e7c25a; }
+.exh-bar span.bad { background: var(--neg); }
+.exh-bar i { position: absolute; top: -2px; width: 1px; height: 9px; background: rgba(255, 255, 255, 0.5); }
+
+/* ---------- дерево технологий (в духе Civilization, стиль D) ---------- */
+.modal.wide.tech-modal { width: min(1280px, 100%); max-height: 100%; }
+.tech-top { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.tech-cur { display: flex; align-items: center; gap: 10px; }
+.tech-cur.idle { color: var(--muted); font-size: 13px; }
+.tech-curbar { height: 6px; background: rgba(255, 255, 255, 0.12); margin: 3px 0; }
+.tech-curbar span { display: block; height: 6px; background: #b99cf0; }
+.tech-eras { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.tech-scroll { overflow: auto; flex: 1; min-height: 0; background: #0b0f14; }
+.tech-canvas { position: relative; }
+.tech-era { position: absolute; top: 0; border-right: 1px solid rgba(255, 255, 255, 0.08); }
+.tech-era:nth-child(even) { background: rgba(255, 255, 255, 0.02); }
+.tech-era.now { background: rgba(255, 211, 77, 0.04); }
+.tech-era.future { background: rgba(0, 0, 0, 0.25); }
+.tech-era-h { display: flex; align-items: baseline; gap: 8px; padding: 8px 20px; font-size: 13px; letter-spacing: 1px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.tech-era.now .tech-era-h b { color: var(--accent); }
+.tech-lane { position: absolute; left: 0; border-top: 1px solid rgba(255, 255, 255, 0.06); pointer-events: none; }
+.tech-lane-label { position: sticky; left: 0; display: flex; align-items: center; justify-content: center; background: rgba(10, 13, 18, 0.92); border-right: 1px solid rgba(255, 255, 255, 0.1); z-index: 3; }
+.tech-lane-label span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+.tech-links { position: absolute; left: 0; top: 0; pointer-events: none; }
+.tn { position: absolute; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 6px; background: #161c23; border: 1px solid rgba(255, 255, 255, 0.16); color: var(--text); font-family: var(--font); text-align: left; cursor: default; z-index: 2; }
+.tn.available { cursor: pointer; border-color: rgba(255, 255, 255, 0.4); }
+.tn.available:hover { background: #222a33; border-color: var(--accent); }
+.tn.current { cursor: pointer; border: 2px solid var(--accent); background: #232016; }
+.tn.done { background: #13201a; border-color: rgba(126, 231, 135, 0.45); }
+.tn.locked { opacity: 0.7; }
+.tn.future { opacity: 0.4; }
+.tn:disabled { color: var(--text); }
+.tn-icon { position: relative; flex: none; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; border: 1px solid; background: rgba(0, 0, 0, 0.35); }
+.tn-badge { position: absolute; right: -5px; bottom: -5px; width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; background: #39424d; border: 1px solid #000; }
+.tn-badge.ok { background: #7ee787; }
+.tn-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+/* плейтест 5: длинные названия («Градостроительство») обрезались — теперь переносятся на вторую строку */
+.tn-name { font-size: 13px; font-weight: 700; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; hyphens: auto; }
+.tn-desc { font-size: 11px; color: var(--muted); line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tn-cost { position: absolute; right: 4px; top: 2px; font-size: 10px; color: #b99cf0; }
+.tn.done .tn-name { color: #b6efbb; }
+.tn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.12); }
+.tn-bar span { display: block; height: 3px; background: var(--accent); }
+.tech-foot-note { padding: 6px 10px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.tn:not(.done) .tn-name { padding-right: 30px; }

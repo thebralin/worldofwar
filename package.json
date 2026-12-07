@@ -1,0 +1,45 @@
+{
+  "name": "world-of-war",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && tsc -p tsconfig.node.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json",
+    "mapgen": "python tools/mapgen/generate.py",
+    "mapgen:rivers": "tsx tools/mapgen/rivers.ts",
+    "mapgen:scenarios": "tsx tools/mapgen/scenarios.ts",
+    "test:world": "tsx tools/tests/world.ts",
+    "test:landing": "tsx tools/tests/landing.ts",
+    "test:cities": "tsx tools/tests/cities.ts",
+    "test:corps": "tsx tools/tests/corps.ts",
+    "test:exhaustion": "tsx tools/tests/exhaustion.ts",
+    "test:governor": "tsx tools/tests/governor.ts",
+    "test:deals": "tsx tools/tests/deals.ts",
+    "test:conference": "tsx tools/tests/conference.ts",
+    "test:warfare": "tsx tools/tests/warfare.ts",
+    "test:fog": "tsx tools/tests/fog.ts",
+    "test:frontdraw": "tsx tools/tests/frontdraw.ts",
+    "test:fixes5": "tsx tools/tests/fixes5.ts",
+    "test:fixes7": "tsx tools/tests/fixes7.ts"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.6",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "tsx": "^4.20.0"
+  },
+  "dependencies": {
+    "@fontsource/roboto-condensed": "^5.3.0",
+    "preact": "^10.29.8",
+    "ws": "^8.23.0"
+  },
+  "allowScripts": {
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
+  }
+}

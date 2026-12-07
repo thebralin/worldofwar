@@ -1,0 +1,232 @@
+// Классы войск и их поколения (GDD §6): шесть эпох, у каждого класса шесть поколений.
+import type { Army, Resource, Terrain, UnitClass } from './types';
+
+export interface UnitGen {
+  name: string;
+  attack: number;
+  defense: number;
+  cost: { gold: number; production: number; manpower: number };
+  upkeep: number; // золота в год за отряд (1000 человек)
+  trainTicks: number; // время обучения (48 тиков = игровой год)
+  /** стратегический ресурс, без которого это поколение не нанять (тогда нанимается предыдущее) */
+  needs?: Resource;
+}
+
+export const UNIT_CLASS_RU: Record<UnitClass, string> = { inf: 'пехота', cav: 'кавалерия/броня', ranged: 'дальний удар' };
+export const UNIT_SHORT_RU: Record<UnitClass, string> = { inf: 'Пехота', cav: 'Конница', ranged: 'Дал. удар' };
+
+const g = (name: string, attack: number, defense: number, gold: number, production: number, upkeep: number, trainTicks: number, needs?: Resource, manpower = 1000): UnitGen =>
+  ({ name, attack, defense, cost: { gold, production, manpower }, upkeep, trainTicks, needs });
+
+/** GENERATIONS[класс][поколение-1]. Разница в поколение ≈ +30% к силе (GDD: ≈ +25%). */
+export const GENERATIONS: Record<UnitClass, UnitGen[]> = {
+  inf: [
+    g('Легионеры', 1.0, 1.2, 20, 10, 3, 12),
+    g('Латники', 1.4, 1.7, 35, 20, 4.5, 16, 'iron'),
+    g('Мушкетёры', 1.85, 2.2, 45, 30, 6, 16),
+    g('Стрелки', 2.4, 2.9, 60, 45, 8, 18),
+    g('Пехота', 3.1, 3.8, 80, 65, 10, 18),
+    g('Мотопехота', 4.0, 4.9, 110, 90, 13, 20, 'oil'),
+  ],
+  cav: [
+    g('Конница', 1.6, 0.8, 40, 15, 6, 18, 'horses'),
+    g('Рыцари', 2.3, 1.2, 70, 30, 9, 24, 'horses'),
+    g('Кирасиры', 2.9, 1.6, 85, 40, 10, 24, 'horses'),
+    g('Драгуны', 3.6, 2.2, 100, 55, 12, 24, 'horses'),
+    g('Танки', 5.2, 4.0, 160, 120, 18, 30, 'oil'),
+    g('Основные танки', 6.8, 5.4, 220, 170, 24, 36, 'oil'),
+  ],
+  ranged: [
+    g('Катапульты', 1.3, 0.5, 30, 25, 4, 24, 'wood', 500),
+    g('Требушеты', 1.9, 0.6, 50, 45, 6, 30, 'wood', 500),
+    g('Пушки', 2.6, 0.8, 65, 60, 7, 30, 'iron', 500),
+    g('Артиллерия', 3.5, 1.1, 85, 80, 9, 30, 'iron', 500),
+    g('Авиация', 4.8, 1.4, 140, 130, 15, 36, 'oil', 500),
+    g('Ракеты и дроны', 6.3, 1.8, 190, 180, 20, 36, 'oil', 500),
+  ],
+};
+
+export const MEN_PER_UNIT = 1000;
+export const MAX_GEN = 6;
+export const ROMAN_GEN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+
+/**
+ * Какое поколение класса страна реально может нанять: лучшее не выше изученного,
+ * для которого есть нужный ресурс (без нефти — Драгуны вместо Танков). 0 — никакое.
+ */
+export function availGen(cls: UnitClass, gen: number, resources: Partial<Record<string, number>>): number {
+  for (let k = Math.min(gen, GENERATIONS[cls].length); k >= 1; k--) {
+    const need = GENERATIONS[cls][k - 1].needs;
+    if (!need || (resources[need] ?? 0) > 0) return k;
+  }
+  return 0;
+}
+
+/** Чего не хватает до изученного поколения (null — всего хватает) */
+export function missingFor(cls: UnitClass, gen: number, resources: Partial<Record<string, number>>): { gen: number; res: Resource } | null {
+  const top = Math.min(gen, GENERATIONS[cls].length);
+  const need = GENERATIONS[cls][top - 1].needs;
+  if (need && !((resources[need] ?? 0) > 0)) return { gen: top, res: need };
+  return null;
+}
+
+/** Что будет нанято и почём: поколение с учётом ресурсов и скидки (медь, каучук). null — нанять нельзя. Общая для симуляции и интерфейса. */
+export function recruitOffer(cls: UnitClass, gen: number, resources: Partial<Record<string, number>>) {
+  const k = availGen(cls, gen, resources);
+  if (!k) return null;
+  const def = GENERATIONS[cls][k - 1];
+  let disc = 1;
+  if (cls === 'inf' && (resources.copper ?? 0) > 0) disc -= 0.2;          // RESOURCE_RULES.copperInfDiscount
+  if (cls !== 'inf' && k >= 5 && (resources.rubber ?? 0) > 0) disc -= 0.25; // RESOURCE_RULES.rubberDiscount
+  return { gen: k, def, cost: { gold: Math.round(def.cost.gold * disc), production: def.cost.production, manpower: def.cost.manpower } };
+}
+
+/** Характеристики дробного поколения (смешанная армия «I–II»): линейная интерполяция */
+export function genStats(cls: UnitClass, gen: number): { attack: number; defense: number; upkeep: number } {
+  const list = GENERATIONS[cls];
+  const gg = Math.max(1, Math.min(list.length, gen));
+  const lo = list[Math.floor(gg) - 1], hi = list[Math.min(list.length, Math.ceil(gg)) - 1];
+  const t = gg - Math.floor(gg);
+  return { attack: lo.attack + (hi.attack - lo.attack) * t, defense: lo.defense + (hi.defense - lo.defense) * t, upkeep: lo.upkeep + (hi.upkeep - lo.upkeep) * t };
+}
+export function genName(cls: UnitClass, gen: number): string {
+  const list = GENERATIONS[cls];
+  return list[Math.min(list.length, Math.max(1, Math.round(gen))) - 1].name;
+}
+export function genLabel(gen: number): string {
+  const lo = Math.floor(gen + 1e-6), hi = Math.ceil(gen - 1e-6);
+  return lo === hi ? ROMAN_GEN[lo] : `${ROMAN_GEN[lo]}–${ROMAN_GEN[hi]}`;
+}
+
+export const COMBAT = {
+  /** доля урона за тик от «силы» */
+  damagePerTick: 0.05,
+  /** бонус смешанной армии (есть все три класса и пехоты не меньше половины) */
+  mixedBonus: 0.1,
+  /** защита в местности (для обороняющегося) */
+  terrainDefense: { plains: 1, forest: 1.15, hills: 1.2, mountains: 1.4, desert: 1, tundra: 1.05, jungle: 1.2, steppe: 1, sea: 1 } as Record<Terrain, number>,
+  /** бонус атаки кавалерии на открытой местности */
+  cavOpenBonus: 0.2,
+  openTerrain: ['plains', 'steppe', 'desert'] as Terrain[],
+  expBonus: 0.1, // за звезду опыта
+  maxTicks: 30,
+  luckMin: 0.7,
+  luckMax: 1.3,
+  /** штраф атаки после переправы через пролив */
+  straitPenalty: 0.15,
+  /** атака через реку: −20% к силе атакующего (решение 2026-11-20; реки — map.rivers) */
+  riverPenalty: 0.2,
+  // ---- ширина боя (решение 2026-11-24, плейтест 4: огромная армия больше не давит линейно) ----
+  /** людей первой линии (пехота + конница), сражающихся одновременно, по эпохам (индекс = эпоха) */
+  widthByEra: [0, 20000, 24000, 30000, 38000, 46000, 56000],
+  /** множитель ширины по местности: в горах и джунглях тесно */
+  widthTerrain: { plains: 1, steppe: 1.1, desert: 1, forest: 0.75, hills: 0.8, mountains: 0.5, jungle: 0.6, tundra: 0.8, sea: 1 } as Record<Terrain, number>,
+  /** дальний удар во второй линии: сражается не больше ширина × это */
+  rangedWidth: 0.5,
+  /** фланг: если наша сражающаяся линия шире вражеской в столько раз — конница получает бонус */
+  flankRatio: 1.2,
+  flankBonus: 0.3,
+};
+
+/**
+ * Преследование после боя (решение 2026-11-19): победитель добивает отступающих, только если у него самого
+ * ещё есть мораль; почти без морали — даёт уйти. Подавляющий перевес — разгром: проигравшая армия уничтожена.
+ */
+export const PURSUIT = {
+  /** ниже этой морали победитель не преследует */
+  minMorale: 0.25,
+  /** доля оставшихся людей проигравшего, которую уносит преследование: base + perMorale × (мораль − minMorale) + cav × доля конницы */
+  base: 0.08,
+  perMorale: 0.25,
+  cav: 0.15,
+  maxFrac: 0.4,
+  /** разгром: победителей после боя в routRatio раз больше, чем проигравших было в начале боя, и мораль не ниже routMorale */
+  routRatio: 4,
+  routMorale: 0.5,
+};
+
+/**
+ * Мобилизация корпуса (решение 2026-11-19): корпус сам пополняется до шаблона в ближайших городах.
+ * Дороже обычного найма; в будущем — привязка к недовольству граждан.
+ */
+export const MOBILIZE = {
+  /** наценка на золото и производство */
+  costMul: 1.25,
+  /** не больше стольких отрядов одного класса за раз */
+  perCycle: 3,
+  /** как часто корпус проверяет нехватку (тиков) */
+  every: 12,
+};
+
+/** Корпуса: как часто думают и как сравнивают силы */
+export const CORPS = {
+  /** корпус отдаёт приказы раз в столько тиков */
+  thinkEvery: 4,
+  /** радиус области обороны (шагов от центра) */
+  defendRadius: 2,
+  /** атаковать врага, если наши силы сильнее в столько раз */
+  attackRatio: 1.1,
+  /** при наступлении фронта: бить армию врага, если сильнее в столько раз */
+  advanceRatio: 1.3,
+  /** ручной приказ игрока: корпус не трогает армию столько тиков */
+  manualTicks: 24,
+  /** ниже этой морали армия корпуса не атакует и не наступает — только стоит и восстанавливается */
+  minAttackMorale: 0.4,
+  /** фронт/оборона: армия меньше этого — «мелочь», её сливают с ближайшей большой армией корпуса (плейтест 3) */
+  minStack: 4000,
+  /** «наступать»: корпус добивает армии врага и освобождает занятую им землю в этом радиусе от своих армий
+   *  (единицы карты, ≈ 50 на шаг между соседними провинциями — то есть ~8 провинций; плейтест 5) */
+  huntRange: 400,
+  // ---- ИИ (sim/ai.ts) ----
+  /** армии меньше этого сначала собираются у столицы, потом идут на фронт */
+  aiMinArmy: 2500,
+  /** ИИ наступает, если его сила не меньше силы врага × это (плейтест 4: ИИ был слишком пассивен, было 1,3) */
+  aiAdvanceRatio: 0.9,
+  /** ИИ при наступлении бьёт армию врага, если сильнее её в столько раз (у игрока — advanceRatio) */
+  aiStrikeRatio: 1.1,
+  /** ИИ, который держит линию, сам бьёт соседние вражеские армии, если сильнее их в столько раз */
+  aiRaidRatio: 1.5,
+  /** заняв такую долю провинций врага, ИИ перестаёт наступать и ждёт мира */
+  aiWarGoal: 0.4,
+};
+
+export const MOVE = {
+  /** тиков на 30 пикселей карты пути */
+  ticksPer30px: 3,
+  minTicks: 3,
+  terrainMul: { plains: 1, forest: 1.3, hills: 1.4, mountains: 2, desert: 1.4, tundra: 1.5, jungle: 1.7, steppe: 0.9, sea: 99 } as Record<Terrain, number>,
+  cavOnlyMul: 0.7,
+  /** переправа через пролив */
+  straitMul: 1.5,
+  straitExtra: 4,
+};
+
+export const SIEGE = {
+  baseTicks: 14,
+  capitalMul: 2,
+  neutralTicks: 10,
+  /** сельскую округу занять быстрее, чем город */
+  ruralMul: 0.5,
+  terrainMul: { plains: 1, forest: 1.1, hills: 1.3, mountains: 1.6, desert: 1, tundra: 1, jungle: 1.2, steppe: 1, sea: 1 } as Record<Terrain, number>,
+  /** каждый отряд дальнего удара ускоряет осаду */
+  rangedSpeedup: 0.4,
+};
+
+/** Поколения, до которых можно перевооружиться: изученные с учётом ресурсов */
+export function upgradeTargets(gens: Record<UnitClass, number>, resources: Partial<Record<string, number>>): Record<UnitClass, number> {
+  return { inf: availGen('inf', gens.inf, resources), cav: availGen('cav', gens.cav, resources), ranged: availGen('ranged', gens.ranged, resources) };
+}
+
+/** Стоимость перевооружения армии до поколений targets (null — нечего улучшать). Общая для симуляции и интерфейса. */
+export function calcUpgradeCost(a: Army, targets: Record<UnitClass, number>): { gold: number; production: number } | null {
+  let gold = 0, production = 0;
+  for (const k of ['inf', 'cav', 'ranged'] as UnitClass[]) {
+    const target = targets[k] ?? 1;
+    if (target < 1 || a.men[k] <= 0 || a.gen[k] >= target - 1e-6) continue;
+    const g = GENERATIONS[k][target - 1];
+    const units = a.men[k] / (k === 'ranged' ? 500 : MEN_PER_UNIT);
+    gold += units * g.cost.gold * 0.5 * (target - a.gen[k]);
+    production += units * g.cost.production * 0.5 * (target - a.gen[k]);
+  }
+  return gold > 0 ? { gold: Math.ceil(gold), production: Math.ceil(production) } : null;
+}
