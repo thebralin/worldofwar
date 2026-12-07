@@ -107,7 +107,7 @@ export function CityBuildings({ game, pid, snap, me }: { game: Game; pid: number
   const k = snap.construction.find((x) => x.province === pid);
   const queue = snap.buildQueue[pid] ?? [];
   const p = game.province(pid)!;
-  const techOk = (id: string) => { const t = TECHS.find((x) => x.building === id); return !t || c.techs.includes(t.id); };
+  const techOk = (id: string) => { const ts = TECHS.filter((x) => x.building === id); return !ts.length || ts.some((t) => c.techs.includes(t.id)); };
   // запланировано: построено + стройка + очередь (та же проверка, что governor.queueBlock)
   const planned = [...have, ...(k ? [k.building] : []), ...queue];
   const done = (id: string) => planned.includes(id) || planned.some((h) => chainBelow(h).includes(id));
@@ -195,7 +195,7 @@ export function CityBuildings({ game, pid, snap, me }: { game: Game; pid: number
 function GovernorBox({ game, snap, me }: { game: Game; snap: Snapshot; me: string }) {
   const c = snap.countries[me];
   const general = snap.govFocus[me] ?? 'manual';
-  const techOk = (id: string) => { const t = TECHS.find((x) => x.building === id); return !t || c.techs.includes(t.id); };
+  const techOk = (id: string) => { const ts = TECHS.filter((x) => x.building === id); return !ts.length || ts.some((t) => c.techs.includes(t.id)); };
   const avail = BUILDINGS.filter((b) => techOk(b.id));
   return (
     <div class="eco-box">

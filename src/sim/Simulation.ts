@@ -2,13 +2,14 @@
 // а позже и на хосте сетевой игры. Детерминированное: одинаковые команды → одинаковый результат.
 import { CAL_RATE, ECONOMY, ERA_START_YEAR, GAME_YEAR } from '../data/config';
 import { BRANCHES, GENERATIONS, MEN_PER_UNIT, MOUNTAIN, MOUNTED, MOVE, NOT_MOUNTED, PER_UNIT, PURSUIT, SIEGE, SIEGE_CLASSES, availGen, branchBlock, branchRetired, calcUpgradeCost, fillClasses, genStats, perClass, recruitOffer, sumMen, upgradeTargets } from '../data/units';
-import { ERA_REQUIRED, MAX_ERA, TECH_BY_ID, TECHS, gensFromTechs, techCost, techMods, type Mods } from '../data/tech';
+import { ERA_REQUIRED, MAX_ERA, TECH_BY_ID, TECHS, airGenFromTechs, gensFromTechs, techCost, techMods, type Mods } from '../data/tech';
+import { AIR } from '../data/air';
 import { BUILDING_BY_ID, RESOURCE_RULES } from '../data/buildings';
 import { RESOURCE_ERA } from '../data/config';
 import {
   UNIT_CLASSES, type Army, type Battle, type CountryState, type Forecast, type GameEvent, type MapData,
   type Construction, type DiploAction, type DiploPreview, type ProposalKind, type SaveGame, type Treaty, type Scenario, type Siege, type Snapshot, type Training, type UnitClass, type War,
-  type Election, type Fleet, type ShipTraining, type Corps, type CityFocus, type Deal, type Resource, type Conference, type DivTemplate,
+  type Election, type Fleet, type ShipTraining, type AirWing, type AirTraining, type Corps, type CityFocus, type Deal, type Resource, type Conference, type DivTemplate,
 } from '../data/types';
 import { NAVAL, perShip, shipStats, type ShipClass } from '../data/ships';
 import { RULER, type GovForm, type HeirFocus } from '../data/rulers';
@@ -18,6 +19,7 @@ import { Rng } from './rng';
 import { runAI } from './ai';
 import * as diplo from './diplomacy';
 import * as naval from './naval';
+import * as air_ from './air';
 import * as rulers from './rulers';
 import * as cities from './cities';
 import * as colonies from './colonies';
@@ -53,7 +55,9 @@ function upgradeChain(id: string): string[] {
 
 export interface SimSaveData {
   fleets?: Fleet[]; fleetCounter?: [string, number][]; shipTraining?: ShipTraining[]; navalIds?: { fleet: number; ship: number };
-  blockaded?: number[]; navalLosses?: [number, number][]; elections?: Election[]; greatsUsed?: string[];
+  blockaded?: number[]; navalLosses?: [number, number][];
+  airWings?: AirWing[]; airTraining?: AirTraining[]; airIds?: { wing: number; training: number }; airCounter?: [string, number][];
+  airCover?: [string, number][]; bombed?: [number, number][]; elections?: Election[]; greatsUsed?: string[];
   // города и колонии (2026-11-19); в старых сохранениях нет — уровни выставляются по населению
   cityLevel?: [number, number][]; cityGrowth?: [number, number][]; founding?: cities.Founding[]; sacked?: [number, number][]; colonies?: number[];
   corps?: Corps[]; nextCorpsId?: number; corpsCounter?: [string, number][];
@@ -171,6 +175,16 @@ export class Simulation {
   nextShipTrainingId = 1;
   blockaded = new Set<number>();
   navalLosses = new Map<number, number>();
+  // авиация (sim/air.ts)
+  airWings = new Map<number, AirWing>();
+  airTraining: AirTraining[] = [];
+  airCounter = new Map<string, number>();
+  nextAirId = 1;
+  nextAirTrainingId = 1;
+  /** прибавка к атаке от авиации в боях: «провинция>страна» → доля (пересчёт раз в AIR.every тиков) */
+  airCover = new Map<string, number>();
+  /** бомбимые города: провинция → сила 0..1 */
+  bombed = new Map<number, number>();
   // правители (sim/rulers.ts)
   elections: Election[] = [];
   greatsUsed = new Set<string>();
@@ -196,7 +210,7 @@ export class Simulation {
         id: c.id, gold: Math.round(150 * startMul), production: Math.round(40 * startMul), science: 0, manpower: 5000,
         income: { gold: 0, production: 0, science: 0, manpower: 0 }, upkeep: 0, provinces: 0, alive: true,
         era: scenario.era, techs: [], research: null, resources: {}, gens: gensFromTechs([]), threat: 0, traded: [],
-        shipGen: 1, gov: 'none', ruler: null, heir: null, legitimacy: 50, legacy: { military: 0, economy: 0, science: 0 },
+        shipGen: 1, airGen: 0, gov: 'none', ruler: null, heir: null, legitimacy: 50, legacy: { military: 0, economy: 0, science: 0 },
         exhaustion: 0, exhaustHigh: 0, mobilized: false,
       });
     }
@@ -239,6 +253,7 @@ export class Simulation {
     const t = TECH_BY_ID.get(id)!;
     if (t.unitGen || t.alsoGen) c.gens = gensFromTechs(c.techs); // поколения веток — по всем изученным технологиям
     if (t.shipGen) c.shipGen = Math.max(c.shipGen, t.shipGen);
+    if (t.airGen) c.airGen = Math.max(c.airGen ?? 0, t.airGen);
   }
 
   /** Пары соседних провинций через реку (ключ min*8192+max), из map.rivers */
@@ -314,9 +329,11 @@ export class Simulation {
     const coastal = city && p.coastal ? md.coastal : 0;
     // неассимилированная провинция (захвачена недавно) даёт меньше (sim/unrest.ts)
     const am = unrest.assimMul(this, pid);
+    // бомбардировка (sim/air.ts): золото и производство города ниже
+    const bomb = this.bombed.size ? 1 - AIR.bombIncome * (this.bombed.get(pid) ?? 0) : 1;
     return {
-      gold: pop * ECONOMY.goldPerPop * mul * (1 + md.gold + coastal + bg) * (this.blockaded.has(pid) ? 1 - NAVAL.blockade : 1) * am.income,
-      production: pop * ECONOMY.productionPerPop * mul * (1 + md.production + bp) * am.income,
+      gold: pop * ECONOMY.goldPerPop * mul * (1 + md.gold + coastal + bg) * (this.blockaded.has(pid) ? 1 - NAVAL.blockade : 1) * am.income * bomb,
+      production: pop * ECONOMY.productionPerPop * mul * (1 + md.production + bp) * am.income * bomb,
       science: pop * ECONOMY.sciencePerPop * mul * (1 + md.science + bs) * am.income,
       // людские ресурсы от эпохи не растут; колонии людей не дают
       manpower: this.colonies.has(pid) ? 0 : pop * ECONOMY.manpowerPerPop * (lv ? lv.manpower : ECONOMY.ruralManpowerMul) * am.manpower,
@@ -379,7 +396,8 @@ export class Simulation {
     if (defending && this.owners.get(pid) === country) {
       for (const b of this.buildings.get(pid) ?? []) fort += BUILDING_BY_ID.get(b)?.defense ?? 0;
     }
-    return { mods: this.mods(country), fort };
+    const air = air_.airBonus(this, country, pid);
+    return air > 0 ? { mods: this.mods(country), fort, air } : { mods: this.mods(country), fort };
   }
 
   hasTech(country: string, tech: string) { return !!this.countries.get(country)?.techs.includes(tech); }
@@ -450,6 +468,7 @@ export class Simulation {
       const armyUp = (a: Army) => UNIT_CLASSES.reduce((s, k) => s + (a.men[k] / MEN_PER_UNIT) * genStats(k, a.gen[k]).upkeep, 0);
       for (const c of this.countries.values()) c.upkeep += naval.fleetUpkeep(this, c.id, armyUp);
     }
+    if (this.airWings.size) for (const c of this.countries.values()) c.upkeep += air_.airUpkeep(this, c.id);
     // торговля и дань вассалов — от «чистого» дохода провинций
     const gross = new Map([...this.countries].map(([id, c]) => [id, c.income.gold]));
     for (const c of this.countries.values()) {
@@ -921,6 +940,8 @@ export class Simulation {
     for (const a of [...this.armies.values()]) if (a.owner === victim) this.armies.delete(a.id);
     for (const f of [...this.fleets.values()]) if (f.owner === victim) this.fleets.delete(f.id);
     this.shipTraining = this.shipTraining.filter((t) => t.country !== victim);
+    this.airTraining = this.airTraining.filter((t) => t.country !== victim);
+    for (const w of [...this.airWings.values()]) if (w.owner === victim) this.airWings.delete(w.id);
     this.elections = this.elections.filter((e) => e.country !== victim);
     c.ruler = null; c.heir = null;
     this.wars = this.wars.filter((w) => w.a !== victim && w.b !== victim);
@@ -964,8 +985,10 @@ export class Simulation {
     command.commandStep(this); // корпуса раздают приказы, армии соединяются
     this.moveArmies();
     naval.navalStep(this);
+    air_.airStep(this);
     rulers.rulersStep(this);
     this.startBattles();
+    air_.updateCover(this); // авиация над боями — каждый тик (sim/air.ts)
     this.runBattles();
     this.runSieges();
     this.recoverMorale();
@@ -1148,7 +1171,8 @@ export class Simulation {
       const ranged = this.armiesAt(pid).filter((x) => x.owner === country).reduce((t, x) => { for (const c of SIEGE_CLASSES) t += x.men[c] / PER_UNIT[c]; return t; }, 0);
       let walls = 1;
       for (const bid of this.buildings.get(pid) ?? []) walls *= BUILDING_BY_ID.get(bid)?.siege ?? 1;
-      s.progress += ((1 + SIEGE.rangedSpeedup * ranged) * (1 + this.mods(country).siegeSpeed)) / (base * SIEGE.terrainMul[p.terrain] * walls);
+      const bombing = this.bombed.size ? 1 + AIR.bombSiege * (this.bombed.get(pid) ?? 0) : 1; // авиация бомбит город
+      s.progress += ((1 + SIEGE.rangedSpeedup * ranged) * (1 + this.mods(country).siegeSpeed) * bombing) / (base * SIEGE.terrainMul[p.terrain] * walls);
       if (s.progress < 1) continue;
       this.sieges.delete(pid);
       if (ctrl === null) colonies.finishColonize(this, country, pid);
@@ -1216,6 +1240,8 @@ export class Simulation {
       coalitions: [...this.coalitions].map(([k, v]) => [k, [...v]] as [string, string[]]), giftUntil: [...this.giftUntil],
       fleets: [...this.fleets.values()], fleetCounter: [...this.fleetCounter], shipTraining: this.shipTraining,
       navalIds: { fleet: this.nextFleetId, ship: this.nextShipTrainingId }, blockaded: [...this.blockaded], navalLosses: [...this.navalLosses],
+      airWings: [...this.airWings.values()], airTraining: this.airTraining, airIds: { wing: this.nextAirId, training: this.nextAirTrainingId },
+      airCounter: [...this.airCounter], airCover: [...this.airCover], bombed: [...this.bombed],
       elections: this.elections, greatsUsed: [...this.greatsUsed],
       cityLevel: [...this.cityLevel], cityGrowth: [...this.cityGrowth], founding: [...this.founding.values()], sacked: [...this.sacked],
       colonies: [...this.colonies],
@@ -1271,6 +1297,14 @@ export class Simulation {
     for (const t of sim.shipTraining) t.cls ??= 'line'; // верфи до типов кораблей строили линейные
     sim.nextFleetId = d.navalIds?.fleet ?? 1; sim.nextShipTrainingId = d.navalIds?.ship ?? 1;
     sim.blockaded = new Set(d.blockaded ?? []);
+    // авиация (фаза 5): старые сохранения — без неё
+    sim.airWings = new Map((d.airWings ?? []).map((w) => [w.id, w]));
+    sim.airTraining = d.airTraining ?? [];
+    sim.nextAirId = d.airIds?.wing ?? 1;
+    sim.nextAirTrainingId = d.airIds?.training ?? 1;
+    sim.airCounter = new Map(d.airCounter ?? []);
+    sim.airCover = new Map(d.airCover ?? []);
+    sim.bombed = new Map(d.bombed ?? []);
     sim.navalLosses = new Map(d.navalLosses ?? []);
     sim.elections = d.elections ?? [];
     sim.greatsUsed = new Set(d.greatsUsed ?? []);
@@ -1300,7 +1334,9 @@ export class Simulation {
     sim.nextTemplateId = d.nextTemplateId ?? 1; sim.nextDivId = d.nextDivId ?? 1;
     // сохранения до этапа 3: дописываем новые поля
     for (const c of sim.countries.values()) {
-      c.era ??= scenario.era; c.techs ??= []; c.research ??= null; c.resources ??= {}; c.gens = { ...gensFromTechs(c.techs), ...c.gens }; // новые ветки (фаза 3) — по изученным технологиям c.threat ??= 0; c.traded ??= [];
+      c.era ??= scenario.era; c.techs ??= []; c.research ??= null; c.resources ??= {}; c.threat ??= 0; c.traded ??= [];
+      c.gens = { ...gensFromTechs(c.techs), ...c.gens }; // новые ветки (фаза 3) — по изученным технологиям
+      c.airGen ??= airGenFromTechs(c.techs); // авиация (фаза 5)
       rulers.initCountry(c);
       exhaustion.initCountry(c); // сохранения до военной усталости (2026-11-20)
     }
@@ -1374,8 +1410,8 @@ export class Simulation {
     if (!b) return 'нет такой постройки';
     if (this.owners.get(pid) !== country || this.controllers.has(pid)) return 'это не наш город';
     if (!this.isCity(pid)) return 'строить можно только в городах';
-    const tech = TECHS.find((t) => t.building === id);
-    if (tech && !this.hasTech(country, tech.id)) return `нужна технология «${tech.name}»`;
+    const tech = TECHS.find((t) => t.building === id); // аэродром открывают две технологии — хватит любой
+    if (tech && !TECHS.some((t) => t.building === id && this.hasTech(country, t.id))) return `нужна технология «${tech.name}»`;
     if (b.coastal && !this.prov(pid).coastal) return 'только в прибрежном городе';
     const have = this.buildings.get(pid) ?? [];
     if (have.includes(id) || have.some((h) => upgradeChain(h).includes(id))) return 'уже построено';
@@ -1548,6 +1584,9 @@ export class Simulation {
       fleets: [...this.fleets.values()].map((f) => ({ ...f, path: [...f.path], cargo: f.cargo.map((a) => ({ ...a, men: { ...a.men }, gen: { ...a.gen }, path: [] })) })),
       shipTraining: this.shipTraining.map((t) => ({ ...t })),
       blockaded: [...this.blockaded],
+      airWings: [...this.airWings.values()].map((w) => ({ ...w })),
+      airTraining: this.airTraining.map((t) => ({ ...t })),
+      bombed: Object.fromEntries(this.bombed),
       elections: this.elections.map((e) => ({ ...e, candidates: e.candidates.map((r) => ({ ...r, traits: [...r.traits] })) })),
       cityLevels: Object.fromEntries(this.cityLevel),
       regionSize: this.regionSizes(),

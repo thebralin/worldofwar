@@ -68,6 +68,10 @@ export function filterSnapshot(sim: Simulation, snap: Snapshot, country: string)
     sieges: snap.sieges.filter((s) => who.has(s.country) || vis.has(s.province)),
     training: snap.training.filter((t) => t.country === country),
     shipTraining: snap.shipTraining.filter((t) => t.country === country),
+    // авиация: чужие эскадрильи видны, если видна их база; бомбёжки — свои и видимые
+    airWings: snap.airWings.filter((w) => who.has(w.owner) || vis.has(w.base)),
+    airTraining: snap.airTraining.filter((t) => t.country === country),
+    bombed: Object.fromEntries(Object.entries(snap.bombed).filter(([p]) => vis.has(Number(p)) || who.has(sim.owners.get(Number(p)) ?? ''))),
     corps: snap.corps.filter((k) => who.has(k.owner)),
   };
 }

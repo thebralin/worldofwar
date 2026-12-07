@@ -3,6 +3,7 @@ import { loadGame, loadScenario, type LoadedMap } from '../data/load';
 import { DEFAULT_SCENARIO, applyScenario, isScenarioId } from '../data/scenarios';
 import type { Army, CityFocus, CorpsOrder, Deal, DealPreview, DiploAction, DiploPreview, Fleet, Forecast, FromSim, GameEvent, ProposalKind, ProvinceDef, SaveGame, Snapshot, ToSim, UnitClass } from '../data/types';
 import type { ShipClass } from '../data/ships';
+import type { AirMission } from '../data/air';
 import { putSave } from './saves';
 import { TECH_BY_ID } from '../data/tech';
 import { BUILDING_BY_ID } from '../data/buildings';
@@ -642,6 +643,15 @@ export class Game {
       case 'shipsBuilt':
         if (e.owner === me) this.toast(`Корабли спущены на воду (${pn(e.province)})`, 'good');
         break;
+      case 'airBuilt':
+        if (e.owner === me) this.toast(`Эскадрилья готова (${pn(e.province)})`, 'good');
+        break;
+      case 'airLost':
+        if (e.owner === me) this.toast(`Потеряна эскадрилья: ${e.name}`, 'bad');
+        break;
+      case 'bombed':
+        if (e.owner === me) this.toast(`${n(e.by)} бомбит ${pn(e.province)}: доход города падает`, 'bad');
+        break;
       case 'navalBattle':
         if (e.winner === me) this.toast(`Победа на море над ${n(e.loser)}: потоплено ${e.sunk.toLocaleString('ru-RU')} эск.`, 'good');
         else if (e.loser === me) this.toast(`Поражение на море от ${n(e.winner)}: потеряно ${e.sunk.toLocaleString('ru-RU')} эск.`, 'bad');
@@ -797,6 +807,7 @@ export class Game {
     return { gold: pop * ECONOMY.goldPerPop * mul, production: pop * ECONOMY.productionPerPop * mul };
   }
 
+  get mapWidth(): number { return this.data.map.width; }
   province(id: number): ProvinceDef | undefined { return id > 0 ? this.data.map.provinces[id - 1] : undefined; }
   controller(pid: number): string | null { return this.controllers.get(pid) ?? this.owners.get(pid) ?? null; }
   army(id: number): Army | undefined { return this.store.get().snapshot?.armies.find((a) => a.id === id); }
@@ -1000,6 +1011,11 @@ export class Game {
   cmd(build: (me: string) => ToSim) { const me = this.store.get().player; if (me) this.send(build(me)); }
   buildShips(province: number, count = 1, cls: ShipClass = 'line') { this.cmd((me) => ({ type: 'buildShips', country: me, province, count, cls })); }
   fleetStop(fleet: number) { this.cmd((me) => ({ type: 'fleetStop', country: me, fleet })); }
+  // авиация (фаза 5)
+  buildAir(province: number, count = 1) { this.cmd((me) => ({ type: 'buildAir', country: me, province, count })); }
+  airMission(wing: number, mission: AirMission, target: number | null = null) { this.cmd((me) => ({ type: 'airMission', country: me, wing, mission, target })); }
+  airRebase(wing: number, base: number) { this.cmd((me) => ({ type: 'airRebase', country: me, wing, base })); }
+  disbandAir(wing: number) { this.cmd((me) => ({ type: 'disbandAir', country: me, wing })); }
   embark(army: number, fleet: number) { this.cmd((me) => ({ type: 'embark', country: me, army, fleet })); }
   unload(fleet: number) { this.cmd((me) => ({ type: 'unload', country: me, fleet })); }
   leadArmy(army: number) { this.cmd((me) => ({ type: 'leadArmy', country: me, army })); }

@@ -15,7 +15,7 @@ import { DEFAULT_SCENARIO, applyScenario, isScenarioId } from '../src/data/scena
 interface Player extends LobbyPlayer { socket: WebSocket | null }
 
 const PLAYER_CMDS = new Set<ToSim['type']>(['move', 'stop', 'merge', 'split', 'disband', 'disbandMany', 'disbandFleet','research', 'build', 'upgrade', 'diplo', 'answerProposal', 'diploPreview', 'recruit', 'declareWar', 'offerPeace', 'answerPeace', 'forecast',
-  'buildShips', 'fleetMove', 'fleetStop', 'embark', 'unload', 'leadArmy', 'heirFocus', 'setGov', 'elect',
+  'buildShips', 'fleetMove', 'fleetStop', 'buildAir', 'airMission', 'airRebase', 'disbandAir', 'embark', 'unload', 'leadArmy', 'heirFocus', 'setGov', 'elect',
   'foundCity', 'sack', 'moveMany', 'stopMany', 'mergeArmies', 'createCorps', 'corpsAdd', 'corpsRemove', 'disbandCorps',
   'corpsOrder', 'corpsTemplate', 'renameCorps', 'settle', 'unsettle', 'recruitColonial', 'setMobilized', 'queueBuild', 'unqueueBuild', 'buildAll', 'setFocus', 'proposeDeal', 'answerDeal', 'dealPreview', 'conferenceAct', 'corpsArrow',
   'cancelTraining', 'cancelBuild', 'joinWar', 'saveTemplate', 'deleteTemplate', 'recruitDivision', 'setArmyTemplate']);

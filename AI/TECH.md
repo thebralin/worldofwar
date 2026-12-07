@@ -246,6 +246,13 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - **Детерминизм:** суммы людей по веткам складываются слева направо в порядке `UNIT_CLASSES` (`sumMen`, `menIn` в battle.ts) — так результаты совпадают с прежним кодом до бита.
 - Фаза 3: ветки `pike` (противодействие, `antiMounted`), `archer` (лучники, `mergeInto` → пехота III), `mountain` (горные, `startGen: 0` — открываются технологией). Контры в бою — `counterMul` в `sim/battle.ts` (`COMBAT.antiMounted*`, `mountain*`). Поколения страны = `gensFromTechs(techs)` (`data/tech.ts`, поля `unitGen` и `alsoGen` технологий). Закрытые/устаревшие ветки — `branchBlock`; `foldRetired` переносит устаревшие ветки шаблона в преемника. Тест — `tools/tests/units.ts`.
 
+## Авиация (фаза 5, 2026-12-08)
+- `src/data/air.ts`: `AIR_GENS` (поколения: атака, защита, цена, содержание, постройка, `radius`, `needs`), миссии `AirMission` с подписями, константы `AIR`. Поколение страны — `CountryState.airGen` (технологии с полем `airGen`; `airGenFromTechs` для старых сохранений).
+- `src/sim/air.ts`: `AirWing` в `sim.airWings`, очередь `sim.airTraining`, `airStep` (постройка, перелёты; раз в `AIR.every` — `checkBases` и `airCalc`: потери, бомбардировка → `sim.bombed`), `updateCover` — каждый тик между `startBattles` и `runBattles` пишет `sim.airCover` («провинция>страна» → доля), её читает `sideBonus` → `SideBonus.air` → `offense × (1 + air)` в `battle.ts`; в прогнозе — строки «Авиация»/«Авиация врага». `sim.bombed` снижает доход в `provinceIncome` и ускоряет осаду. Содержание — в `recomputeIncome`. ИИ — `aiAir`.
+- Команды: `buildAir`, `airMission`, `airRebase`, `disbandAir` (runner, `Game`, разрешены в LAN-сервере). Сохранение: `airWings`, `airTraining`, `airIds`, `airCounter`, `airCover`, `bombed`. Снимок: `airWings`, `airTraining`, `bombed`; туман показывает чужие эскадрильи, только если видна их база.
+- Интерфейс: `src/ui/Air.tsx` (`Airfield` — во вкладке «Войска» своего города с аэродромом), на карте — плашка «самолёт × число» у аэродрома (жёлтый самолёт — кто-то на задании) и вспышка над бомбимым городом (`ArmyLayer.drawAir`).
+- Тест — `tools/tests/air.ts` (`npm run test:air`).
+
 ## Типы кораблей (фаза 4, 2026-12-07)
 - `src/data/ships.ts` → `SHIP_TYPES: Record<ShipClass, ShipTypeDef>`: `gens` по уровню флота страны (null — тип ещё не существует), `moveMul`, `exposure`, `ai`, `icon`, `hint`. `SHIP_GENS` = поколения линейных (подписи уровня флота). Помощники: `perShip`, `emptyShips`, `sumShips`, `availShipGen(gen, res, cls)`, `shipStats(gen, cls)`, `shipGenDef`.
 - `Fleet.ships`/`Fleet.gen` — записи по типам; `ShipTraining.cls`; команда `buildShips` с `cls`.

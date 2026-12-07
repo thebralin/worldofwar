@@ -1,5 +1,6 @@
 import type { Archetype, GovForm, HeirFocus } from './rulers';
 import type { ShipClass } from './ships';
+import type { AirMission } from './air';
 // Общие типы данных игры. Используются и в основном потоке, и в симуляции (Web Worker).
 
 export type Terrain =
@@ -106,6 +107,8 @@ export interface CountryState {
   traded: string[];
   /** поколение флота (изученное) */
   shipGen: number;
+  /** поколение авиации (0 — нет; data/air.ts) */
+  airGen: number;
   /** правление (src/sim/rulers.ts) */
   gov: GovForm;
   ruler: Ruler | null;
@@ -171,6 +174,26 @@ export interface Fleet {
   /** куда высадить армии по прибытии (провинция суши, 0 — никуда) */
   landAt: number;
 }
+
+/** Эскадрилья авиации (фаза 5, sim/air.ts): базируется на аэродроме, действует в радиусе от него */
+export interface AirWing {
+  id: number;
+  owner: string;
+  /** город с аэродромом */
+  base: number;
+  /** поколение (дробное после пополнений) */
+  gen: number;
+  /** боеспособность 0..1 (потери; на аэродроме восстанавливается) */
+  str: number;
+  mission: AirMission;
+  /** цель бомбардировки (провинция) */
+  target: number | null;
+  name: string;
+  /** перелёт на новую базу: тиков осталось (0 — на месте) */
+  transit: number;
+}
+/** Эскадрилья в постройке */
+export interface AirTraining { id: number; country: string; province: number; left: number; total: number; gen: number }
 
 /** Эскадра на верфи */
 export interface ShipTraining { id: number; country: string; province: number; left: number; total: number; gen: number; cls: ShipClass }
@@ -409,6 +432,9 @@ export type GameEvent =
   | { kind: 'navalBattle'; zone: number; winner: string; loser: string; sunk: number }
   | { kind: 'fleetDestroyed'; owner: string; zone: number; men: number }
   | { kind: 'shipsBuilt'; owner: string; province: number }
+  | { kind: 'airBuilt'; owner: string; province: number }
+  | { kind: 'airLost'; owner: string; name: string; province: number }
+  | { kind: 'bombed'; owner: string; by: string; province: number }
   | { kind: 'landed'; owner: string; province: number; men: number }
   | { kind: 'rulerDied'; country: string; name: string; age: number; cause: 'age' | 'battle' }
   | { kind: 'newRuler'; country: string; name: string; great: boolean; how: 'heir' | 'chosen' | 'elected' | 'first' }
@@ -453,6 +479,11 @@ export interface Snapshot {
   shipTraining: ShipTraining[];
   /** блокированные прибрежные провинции */
   blockaded: number[];
+  /** авиация (фаза 5) */
+  airWings: AirWing[];
+  airTraining: AirTraining[];
+  /** бомбимые города: провинция → сила 0..1 */
+  bombed: Record<number, number>;
   elections: Election[];
   /** уровень города 1..5 (data/cities.ts) */
   cityLevels: Record<number, number>;
@@ -540,6 +571,10 @@ export type ToSim =
   | { type: 'forecast'; requestId: number; country: string; army: number; target: number }
   | { type: 'buildShips'; country: string; province: number; count?: number; cls?: ShipClass }
   | { type: 'fleetMove'; country: string; fleet: number; target: number }
+  | { type: 'buildAir'; country: string; province: number; count?: number }
+  | { type: 'airMission'; country: string; wing: number; mission: AirMission; target?: number | null }
+  | { type: 'airRebase'; country: string; wing: number; base: number }
+  | { type: 'disbandAir'; country: string; wing: number }
   | { type: 'fleetStop'; country: string; fleet: number }
   | { type: 'embark'; country: string; army: number; fleet: number }
   | { type: 'unload'; country: string; fleet: number }

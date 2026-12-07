@@ -2,6 +2,7 @@
 import { SPEED_TPS } from '../data/config';
 import type { FromSim, MapData, SaveGame, Scenario, Snapshot, ToSim } from '../data/types';
 import * as fog from './fog';
+import * as air from './air';
 import { Simulation } from './Simulation';
 import * as cities from './cities';
 import * as command from './command';
@@ -142,6 +143,10 @@ export class SimRunner {
       case 'buildShips': sim.buildShips(m.country, m.province, m.count ?? 1, m.cls ?? 'line'); break;
       case 'fleetMove': sim.fleetMove(m.country, m.fleet, m.target); break;
       case 'fleetStop': sim.fleetStop(m.country, m.fleet); break;
+      case 'buildAir': air.buildAir(sim, m.country, m.province, m.count ?? 1); break;
+      case 'airMission': air.setMission(sim, m.country, m.wing, m.mission, m.target ?? null); break;
+      case 'airRebase': air.rebase(sim, m.country, m.wing, m.base); break;
+      case 'disbandAir': air.disband(sim, m.country, m.wing); break;
       case 'embark': sim.embark(m.country, m.army, m.fleet); break;
       case 'unload': sim.unload(m.country, m.fleet); break;
       case 'leadArmy': sim.leadArmy(m.country, m.army); break;

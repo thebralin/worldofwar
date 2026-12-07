@@ -41,7 +41,8 @@ const LOSS_W = perClass((c) => (BRANCHES[c].line === 'support' ? 0.5 : 1));
 interface SideStats { offense: number; defense: number; men: number }
 
 /** Бонусы стороны в бою: модификаторы страны (технологии, ресурсы) и укрепления */
-export interface SideBonus { mods: Mods; fort: number }
+/** air — прибавка к атаке от авиации (sim/air.ts), нет поля — нет авиации */
+export interface SideBonus { mods: Mods; fort: number; air?: number }
 export const NO_BONUS: SideBonus = { mods: ZERO_MODS, fort: 0 };
 
 /**
@@ -88,7 +89,7 @@ function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boo
       men += m;
     }
   }
-  offense *= mixed * luck;
+  offense *= mixed * luck * (1 + (bonus.air ?? 0));
   let defense = (men > 0 ? defW / men : 1) * (1 + md.defense);
   if (defending) defense *= COMBAT.terrainDefense[terrain] * (1 + bonus.fort);
   return { offense, defense, men };
@@ -167,6 +168,8 @@ export function factors(att: Army[], def: Army[], era: number, terrain: Terrain,
   const tv = Math.round((power(att, bA) / power(def, bD) - 1) * 100);
   if (Math.abs(tv) >= 3) f.push({ label: 'Поколения и технологии', value: tv });
   if (bD.fort > 0) f.push({ label: 'Стены', value: -Math.round(bD.fort * 100) });
+  if (bA.air) f.push({ label: 'Авиация', value: Math.round(bA.air * 100) });
+  if (bD.air) f.push({ label: 'Авиация врага', value: -Math.round(bD.air * 100) });
   const am = att.reduce((s, a) => s + totalMen(a), 0), dm = def.reduce((s, a) => s + totalMen(a), 0);
   const ratio = dm > 0 ? am / dm : 2;
   f.push({ label: 'Численность', value: Math.round(Math.max(-90, Math.min(90, (ratio - 1) * 100))) });

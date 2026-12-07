@@ -51,6 +51,8 @@ export interface TechDef {
   alsoGen?: { cls: UnitClass; gen: number; ifOpen?: boolean }[];
   /** поднимает поколение флота */
   shipGen?: number;
+  /** поднимает поколение авиации (фаза 5, data/air.ts) */
+  airGen?: number;
   /** открывает возможность (дипломатия, правитель — следующие этапы) */
   feature?: string;
 }
@@ -121,13 +123,14 @@ export const TECHS: TechDef[] = [
   { id: 'conscription', era: 4, branch: 'state', name: 'Всеобщая воинская повинность', desc: '+50% людских ресурсов', cost: 7400, mods: { manpower: 0.5 } },
   { id: 'nationalism', era: 4, branch: 'state', name: 'Национализм', desc: 'Мораль восстанавливается на 30% быстрее, +10% обороны', cost: 7800, req: ['conscription'], mods: { morale: 0.3, defense: 0.1 } },
 
+  { id: 'balloons', era: 4, branch: 'military', name: 'Воздухоплавание', desc: 'Авиация I — Аэростаты: разведка и корректировка огня; открывает Аэродром', cost: 7400, airGen: 1, building: 'airfield' },
   { id: 'ironclads', era: 4, branch: 'military', name: 'Броненосцы', desc: 'Флот IV: Броненосцы и Крейсеры (нужно железо), Пароходы; первые подводные лодки', cost: 7800, req: ['steam'], shipGen: 4 },
   { id: 'constitution', era: 4, branch: 'state', name: 'Конституция', desc: 'Можно сменить форму правления: республика или диктатура', cost: 7600, req: ['nationalism'], feature: 'constitution' },
 
   // ---------- Эпоха V: Мировые войны ----------
   { id: 'machineguns', era: 5, branch: 'military', name: 'Пулемёты', desc: 'Пехота V — Пехота, +10% защиты пехоты; Противотанковые пушки (нужно железо); Горные егеря (если изучены горные войска)', cost: 16000, unitGen: { cls: 'inf', gen: 5 }, alsoGen: [{ cls: 'pike', gen: 5 }, { cls: 'mountain', gen: 2, ifOpen: true }], mods: { infDefense: 0.1 } },
   { id: 'tanks', era: 5, branch: 'military', name: 'Танки', desc: 'Броня V — Танки (нужна нефть, без неё — Драгуны)', cost: 17000, req: ['machineguns'], unitGen: { cls: 'cav', gen: 5 } },
-  { id: 'aviation', era: 5, branch: 'military', name: 'Авиация', desc: 'Дальний удар V — Авиация (нужна нефть, без неё — Артиллерия)', cost: 17000, unitGen: { cls: 'ranged', gen: 5 } },
+  { id: 'aviation', era: 5, branch: 'military', name: 'Авиация', desc: 'Авиация II — Бипланы и бомбардировщики, открывает Аэродром; Дальний удар V — Тяжёлая артиллерия (нужна нефть, без неё — Артиллерия)', cost: 17000, unitGen: { cls: 'ranged', gen: 5 }, airGen: 2, building: 'airfield' },
   { id: 'trenches', era: 5, branch: 'military', name: 'Окопная война', desc: '+15% обороны, Крепость → Укрепрайон', cost: 16000, mods: { defense: 0.15 }, building: 'fortline' },
   { id: 'assembly', era: 5, branch: 'economy', name: 'Конвейер', desc: '+30% производства', cost: 15500, mods: { production: 0.3 } },
   { id: 'electricity', era: 5, branch: 'economy', name: 'Электрификация', desc: '+20% золота, +10% науки', cost: 16500, req: ['assembly'], mods: { gold: 0.2, science: 0.1 } },
@@ -141,8 +144,8 @@ export const TECHS: TechDef[] = [
   // ---------- Эпоха VI: Современность ----------
   { id: 'mechanized', era: 6, branch: 'military', name: 'Механизированные войска', desc: 'Пехота VI — Мотопехота (нужна нефть, без неё — Пехота); ПТРК; Горный спецназ (если изучены горные войска)', cost: 33000, unitGen: { cls: 'inf', gen: 6 }, alsoGen: [{ cls: 'pike', gen: 6 }, { cls: 'mountain', gen: 3, ifOpen: true }] },
   { id: 'composite', era: 6, branch: 'military', name: 'Композитная броня', desc: 'Броня VI — Основные танки (нужна нефть)', cost: 35000, req: ['mechanized'], unitGen: { cls: 'cav', gen: 6 } },
-  { id: 'missiles', era: 6, branch: 'military', name: 'Ракеты и дроны', desc: 'Дальний удар VI — Ракеты и дроны (нужна нефть)', cost: 35000, unitGen: { cls: 'ranged', gen: 6 } },
-  { id: 'satellites', era: 6, branch: 'military', name: 'Спутниковая разведка', desc: '+10% атаки всех войск', cost: 34000, req: ['missiles'], mods: { infAttack: 0.1, cavAttack: 0.1, rangedAttack: 0.1 } },
+  { id: 'missiles', era: 6, branch: 'military', name: 'Ракеты и реактивная авиация', desc: 'Дальний удар VI — РСЗО; Авиация III — Реактивные самолёты (нужна нефть)', cost: 35000, unitGen: { cls: 'ranged', gen: 6 }, airGen: 3 },
+  { id: 'satellites', era: 6, branch: 'military', name: 'Спутниковая разведка', desc: '+10% атаки всех войск; Авиация IV — Ударные дроны', cost: 34000, req: ['missiles'], mods: { infAttack: 0.1, cavAttack: 0.1, rangedAttack: 0.1 }, airGen: 4 },
   { id: 'computers', era: 6, branch: 'economy', name: 'Компьютеры', desc: '+30% науки, +10% производства', cost: 32000, mods: { science: 0.3, production: 0.1 } },
   { id: 'globalization', era: 6, branch: 'economy', name: 'Глобализация', desc: '+30% золота, +1 слот построек во всех городах', cost: 35000, req: ['computers'], mods: { gold: 0.3, citySlots: 1 } },
   { id: 'healthcare', era: 6, branch: 'society', name: 'Современная медицина', desc: '+30% людских ресурсов, мораль восстанавливается на 30% быстрее', cost: 33000, mods: { manpower: 0.3, morale: 0.3 } },
@@ -165,6 +168,13 @@ export function techMods(techs: string[]): Mods {
     if (t?.mods) for (const [k, v] of Object.entries(t.mods)) m[k as keyof Mods] += v as number;
   }
   return m;
+}
+
+/** Поколение авиации по изученным технологиям (фаза 5) */
+export function airGenFromTechs(techs: string[]): number {
+  let g = 0;
+  for (const id of techs) g = Math.max(g, TECH_BY_ID.get(id)?.airGen ?? 0);
+  return g;
 }
 
 /**

@@ -8,6 +8,7 @@ import { totalMen } from './battle';
 import type { Simulation } from './Simulation';
 import * as diplo from './diplomacy';
 import { aiNaval } from './naval';
+import { aiAir } from './air';
 import { aiCities } from './cities';
 import { aiSettle, colonizeBlock } from './colonies';
 import { aiMobilize, setMobilized } from './exhaustion';
@@ -54,6 +55,7 @@ export function runAI(sim: Simulation) {
     if ((sim.tick + i) % THINK_EVERY !== 0) continue;
     think(sim, cid);
     if ((sim.tick + i) % (THINK_EVERY * 4) === 0) aiNaval(sim, cid);
+    if ((sim.tick + i) % (THINK_EVERY * 2) === 0) aiAir(sim, cid);
   }
 }
 

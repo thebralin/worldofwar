@@ -12,6 +12,7 @@ import { ArmyTemplate, DivisionRecruit, TemplatesWindow } from './Templates';
 import { UNREST, assimIncome } from '../data/unrest';
 import { ElectionWindow, RulerWindow } from './Rulers';
 import { FleetPanel, Shipyard } from './Fleet';
+import { Airfield } from './Air';
 import { GOV, ARCHETYPES, hasPerson } from '../data/rulers';
 import { UNIT_CLASSES, type Army, type CountryState, type Snapshot, type Training } from '../data/types';
 import { Flag, Icon } from './Icons';
@@ -491,6 +492,7 @@ function ProvincePanel({ game, id, snap, player }: { game: Game; id: number; sna
       {tab === 'army' && player && !snap.assim[id] && <div class="recruit"><DivisionRecruit game={game} snap={snap} pid={id} me={player} /></div>}
       {(tab === 'army' || !tabbed) && player && <TrainingList game={game} snap={snap} pid={id} me={player} />}
       {tab === 'army' && p.coastal && player && <Shipyard game={game} pid={id} snap={snap} me={player} />}
+      {tab === 'army' && player && <Airfield game={game} pid={id} snap={snap} me={player} />}
       </div>
     </div>
   );

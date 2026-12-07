@@ -44,8 +44,8 @@ export function queueBlock(sim: Simulation, country: string, pid: number, id: st
   if (!b) return 'нет такой постройки';
   if (sim.owners.get(pid) !== country || sim.controllers.has(pid)) return 'это не наш город';
   if (!sim.isCity(pid)) return 'строить можно только в городах';
-  const tech = TECHS.find((t) => t.building === id);
-  if (tech && !sim.hasTech(country, tech.id)) return `нужна технология «${tech.name}»`;
+  const tech = TECHS.find((t) => t.building === id); // аэродром открывают две технологии — хватит любой
+  if (tech && !TECHS.some((t) => t.building === id && sim.hasTech(country, t.id))) return `нужна технология «${tech.name}»`;
   if (b.coastal && !sim.prov(pid).coastal) return 'только в прибрежном городе';
   const have = sim.buildings.get(pid) ?? [];
   const cur = sim.construction.get(pid)?.building;

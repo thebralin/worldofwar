@@ -1,5 +1,5 @@
 import type { Camera } from './Camera';
-import { UNIT_CLASSES, type Army, type Battle, type Corps, type Fleet, type ProvinceDef, type Siege, type UnitClass } from '../data/types';
+import { UNIT_CLASSES, type AirWing, type Army, type Battle, type Corps, type Fleet, type ProvinceDef, type Siege, type UnitClass } from '../data/types';
 import { drawFlag, flagDesign } from '../ui/flags';
 import { PER_UNIT, UNIT_ICON, perClass, sumMen } from '../data/units';
 import { sumShips } from '../data/ships';
@@ -15,6 +15,7 @@ const ICON_PATH: Record<string, Path2D> = {
   peak: new Path2D('M3 20l6-11 4 6 3-4 5 9z'),
 };
 const ICON: Record<UnitClass, Path2D> = perClass((c) => ICON_PATH[UNIT_ICON[c]] ?? ICON_PATH.shield);
+const PLANE = new Path2D('M12 2v20M3 12l9-3 9 3M8 20l4-2 4 2');
 const SHIP = new Path2D('M3 15h18l-3 5H6zM12 3v12M12 4l6 8h-6');
 const MEN = new Path2D('M12 4a3 3 0 1 0 0.01 0M6 21v-4a6 6 0 0 1 12 0v4');
 const unitsText = (men: number, c: UnitClass) => {
@@ -45,6 +46,9 @@ export interface ArmyDrawState {
   cityLevels: Record<number, number>;
   /** закладки новых городов */
   founding: { province: number }[];
+  /** авиация (фаза 5): эскадрильи на аэродромах и бомбимые города */
+  airWings?: AirWing[];
+  bombed?: Record<number, number>;
 }
 
 export interface ArmyDrawOpts {
@@ -84,6 +88,7 @@ export class ArmyLayer {
     const compact = cam.zoom < 0.45;
 
     this.drawCities(ctx, cam, st, o.capitals, S);
+    if (st.airWings?.length || (st.bombed && Object.keys(st.bombed).length)) this.drawAir(ctx, cam, st, o, S);
     this.drawSettle(ctx, cam, o);
     this.drawCorps(ctx, cam, o);
 
@@ -502,6 +507,46 @@ export class ArmyLayer {
       ctx.fillStyle = f.morale > 0.5 ? '#7ee787' : f.morale > 0.25 ? '#e7c25a' : '#ff7b72';
       ctx.fillRect(x + 2, y + h - mb - 2, (w - 4) * f.morale, mb);
       this.hits.push({ id: -f.id, x: x - 3, y: y - 3, w: w + 6, h: h + 6 });
+    }
+    ctx.restore();
+  }
+
+  /** Авиация: плашка «самолёт × число» у аэродрома, вспышка над бомбимым городом */
+  private drawAir(ctx: CanvasRenderingContext2D, cam: Camera, st: ArmyDrawState, o: ArmyDrawOpts, S: number) {
+    if (cam.zoom < 0.45) return;
+    ctx.save();
+    for (const [pid, power] of Object.entries(st.bombed ?? {})) {
+      const p = this.provinces[Number(pid) - 1];
+      const [sx, sy] = cam.mapToScreen(p.x, p.y);
+      if (sx < -40 || sx > cam.screenW + 40 || sy < -40 || sy > cam.screenH + 40) continue;
+      const r = (8 + 8 * power) * S;
+      ctx.strokeStyle = 'rgba(255,140,40,0.9)'; ctx.lineWidth = 2 * S;
+      ctx.beginPath();
+      for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; ctx.moveTo(sx + Math.cos(a) * r * 0.45, sy + Math.sin(a) * r * 0.45); ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r); }
+      ctx.stroke();
+    }
+    const bases = new Map<number, { owner: string; n: number; away: number }>();
+    for (const w of st.airWings ?? []) {
+      const b = bases.get(w.base) ?? { owner: w.owner, n: 0, away: 0 };
+      b.n++; if (w.mission !== 'idle') b.away++;
+      bases.set(w.base, b);
+    }
+    const fs = Math.round(12 * S);
+    ctx.font = `700 ${fs}px "Roboto Condensed", sans-serif`;
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    for (const [pid, b] of bases) {
+      const p = this.provinces[pid - 1];
+      const [cx, cy] = cam.mapToScreen(p.x, p.y);
+      const x = Math.round(cx + 10 * S), y = Math.round(cy - 26 * S);
+      if (x < -60 || x > cam.screenW + 60 || y < -30 || y > cam.screenH + 30) continue;
+      const t = String(b.n), iconS = 13 * S, h = Math.round(18 * S), w = Math.round(iconS + 8 * S + ctx.measureText(t).width);
+      const rel = o.relation(b.owner);
+      ctx.fillStyle = 'rgba(20,24,34,0.92)'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = o.colors.get(b.owner) ?? '#888'; ctx.fillRect(x, y, 3 * S, h);
+      ctx.strokeStyle = rel === 'own' ? '#8cd3ff' : rel === 'enemy' ? '#ff4d40' : '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      ctx.save(); ctx.translate(x + 4 * S, y + (h - iconS) / 2); ctx.scale(iconS / 24, iconS / 24);
+      ctx.strokeStyle = b.away ? '#ffd34d' : '#cfe7f7'; ctx.lineWidth = 2.4; ctx.lineCap = 'round'; ctx.stroke(PLANE); ctx.restore();
+      ctx.fillStyle = '#fff'; ctx.fillText(t, x + iconS + 6 * S, y + h / 2 + 0.5);
     }
     ctx.restore();
   }

@@ -27,6 +27,7 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'library', name: 'Библиотека', desc: '+100% науки города', cost: { gold: 90, production: 40 }, ticks: 30, science: 1.0 },
   { id: 'barracks', name: 'Казармы', desc: 'Обучение войск на 40% быстрее, новобранцы с опытом ★½', cost: { gold: 70, production: 70 }, ticks: 24, trainSpeed: 0.4, recruitExp: 0.5 },
   { id: 'walls', name: 'Стены', desc: 'Осада города вдвое дольше, +20% обороны войск в городе', cost: { gold: 60, production: 90 }, ticks: 36, siege: 2, defense: 0.2 },
+  { id: 'airfield', name: 'Аэродром', desc: 'База авиации: строит эскадрильи, они действуют в радиусе от города', cost: { gold: 140, production: 140 }, ticks: 30 },
   { id: 'harbor', name: 'Гавань', desc: '+40% золота (только прибрежный город)', cost: { gold: 90, production: 50 }, ticks: 30, coastal: true, gold: 0.4 },
   // улучшения
   { id: 'exchange', upgradeOf: 'market', name: 'Биржа', desc: '+100% золота города', cost: { gold: 220, production: 120 }, ticks: 36, gold: 1.0 },
