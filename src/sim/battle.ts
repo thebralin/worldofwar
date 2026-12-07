@@ -1,17 +1,26 @@
 // Боевая модель. Чистые функции — используются и в бою, и в прогнозе (Монте-Карло).
-import { COMBAT, genStats } from '../data/units';
+import { BRANCHES, COMBAT, FRONT, MOUNTED, SUPPORT, genStats, perClass, sumMen } from '../data/units';
 import { ZERO_MODS, type Mods } from '../data/tech';
 import { UNIT_CLASSES, type Army, type ForecastFactor, type Terrain, type UnitClass } from '../data/types';
 import type { Rng } from './rng';
 
-export const totalMen = (a: Army) => a.men.inf + a.men.cav + a.men.ranged;
+export const totalMen = (a: Army) => sumMen(a.men);
+/** Люди ветвей classes во всех армиях */
+// порядок сложения как в прежнем коде ((s + inf) + cav …) — иначе результаты боёв разошлись бы на округлении
+const menIn = (armies: Army[], classes: readonly UnitClass[]) => armies.reduce((s, a) => { for (const c of classes) s += a.men[c]; return s; }, 0);
 
+/** Смешанная армия: есть подвижные войска и вторая линия, а пешей первой линии не меньше половины */
 export function isMixed(armies: Army[]): boolean {
-  let inf = 0, cav = 0, ranged = 0;
-  for (const a of armies) { inf += a.men.inf; cav += a.men.cav; ranged += a.men.ranged; }
-  const t = inf + cav + ranged;
-  return cav > 0 && ranged > 0 && inf >= t * 0.5;
+  const by = perClass(() => 0);
+  for (const a of armies) for (const c of UNIT_CLASSES) by[c] += a.men[c];
+  return sumMen(by, MOUNTED) > 0 && sumMen(by, SUPPORT) > 0 && sumMen(by, FOOT_FRONT) >= sumMen(by) * 0.5;
 }
+/** Пешая первая линия (основа армии для «смешанности») */
+const FOOT_FRONT = FRONT.filter((c) => !MOUNTED.includes(c));
+
+const MOUNTED_SET = new Set(MOUNTED);
+/** Доля потерь ветки: вторая линия стоит позади и теряет вдвое меньше */
+const LOSS_W = perClass((c) => (BRANCHES[c].line === 'support' ? 0.5 : 1));
 
 interface SideStats { offense: number; defense: number; men: number }
 
@@ -30,7 +39,7 @@ export function combatWidth(terrain: Terrain, era: number): number {
 }
 
 /** Люди первой линии стороны (пехота + конница) */
-const frontMen = (armies: Army[]) => armies.reduce((s, a) => s + a.men.inf + a.men.cav, 0);
+const frontMen = (armies: Army[]) => menIn(armies, FRONT);
 
 function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boolean, luck: number, bonus: SideBonus, enemyFront = 0): SideStats {
   const md = bonus.mods;
@@ -39,7 +48,7 @@ function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boo
   // доли первой и второй линии, которые реально сражаются
   const width = combatWidth(terrain, era);
   const front = frontMen(armies);
-  const ranged = armies.reduce((s, a) => s + a.men.ranged, 0);
+  const ranged = menIn(armies, SUPPORT);
   const frontShare = front > width ? width / front : 1;
   const rangedShare = ranged > width * COMBAT.rangedWidth ? (width * COMBAT.rangedWidth) / ranged : 1;
   // фланг: наша сражающаяся линия шире вражеской — конница заходит с флангов
@@ -51,13 +60,14 @@ function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boo
     const exp = (1 + COMBAT.expBonus * a.exp) * (a.crossed ? 1 - COMBAT.straitPenalty : 1) * (!defending && a.river ? 1 - COMBAT.riverPenalty : 1) * (1 + (a.lead ?? 0));
     const morale = 0.5 + 0.5 * a.morale;
     for (const c of UNIT_CLASSES) {
+      const b = BRANCHES[c];
       const g = genStats(c, a.gen?.[c] ?? 1);
       const m = a.men[c];
-      let atk = g.attack * (1 + (c === 'inf' ? md.infAttack : c === 'cav' ? md.cavAttack : md.rangedAttack));
-      if (c === 'cav' && open) atk *= 1 + COMBAT.cavOpenBonus;
-      if (c === 'cav') atk *= flank;
-      offense += m * (c === 'ranged' ? rangedShare : frontShare) * atk * exp * morale;
-      defW += m * g.defense * (1 + (c === 'inf' ? md.infDefense : 0));
+      let atk = g.attack * (1 + md[b.atkMod]);
+      if (MOUNTED_SET.has(c) && open) atk *= 1 + COMBAT.cavOpenBonus;
+      if (MOUNTED_SET.has(c)) atk *= flank;
+      offense += m * (b.line === 'support' ? rangedShare : frontShare) * atk * exp * morale;
+      defW += m * g.defense * (1 + (b.defMod ? md[b.defMod] : 0));
       men += m;
     }
   }
@@ -68,11 +78,11 @@ function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boo
 }
 
 function applyLosses(armies: Army[], loss: number) {
-  const total = armies.reduce((s, a) => s + a.men.inf + a.men.cav + a.men.ranged * 0.5, 0);
+  const total = armies.reduce((s, a) => { for (const c of UNIT_CLASSES) s += a.men[c] * LOSS_W[c]; return s; }, 0);
   if (total <= 0) return;
   for (const a of armies) {
     for (const c of UNIT_CLASSES) {
-      const w = c === 'ranged' ? 0.5 : 1;
+      const w = LOSS_W[c];
       const l = (loss * a.men[c] * w) / total;
       a.men[c] = Math.max(0, a.men[c] - l);
     }
@@ -132,7 +142,7 @@ export function factors(att: Army[], def: Army[], era: number, terrain: Terrain,
     let p = 0, m = 0;
     for (const a of arr) for (const c of UNIT_CLASSES) {
       const g = genStats(c, a.gen?.[c] ?? 1);
-      const ta = 1 + (c === 'inf' ? b.mods.infAttack : c === 'cav' ? b.mods.cavAttack : b.mods.rangedAttack);
+      const ta = 1 + b.mods[BRANCHES[c].atkMod];
       p += a.men[c] * (g.attack * ta + g.defense * (1 + b.mods.defense)); m += a.men[c];
     }
     return m ? p / m : 1;
@@ -145,15 +155,16 @@ export function factors(att: Army[], def: Army[], era: number, terrain: Terrain,
   f.push({ label: 'Численность', value: Math.round(Math.max(-90, Math.min(90, (ratio - 1) * 100))) });
   // ширина боя: лишние люди стоят в резерве — поправка к «численности»
   const width = combatWidth(terrain, era);
-  const eff = (arr: Army[]) => Math.min(frontMen(arr), width) + Math.min(arr.reduce((s, a) => s + a.men.ranged, 0), width * COMBAT.rangedWidth);
+  const eff = (arr: Army[]) => Math.min(frontMen(arr), width) + Math.min(menIn(arr, SUPPORT), width * COMBAT.rangedWidth);
   const ea = eff(att), ed = eff(def);
   if (am > 0 && dm > 0 && ea > 0 && ed > 0) {
     const wv = Math.round(((ea / ed) / (am / dm) - 1) * 100);
     if (Math.abs(wv) >= 3) f.push({ label: `Ширина боя (${Math.round(width / 1000)} тыс., лишние — в резерве)`, value: Math.max(-90, wv) });
   }
   const fa = Math.min(frontMen(att), width), fd = Math.min(frontMen(def), width);
-  if (fa > fd * COMBAT.flankRatio && att.some((a) => a.men.cav > 0)) f.push({ label: 'Конница заходит с фланга', value: Math.round(COMBAT.flankBonus * 100 * att.reduce((s, a) => s + a.men.cav, 0) / Math.max(1, am)) });
-  if (fd > fa * COMBAT.flankRatio && def.some((a) => a.men.cav > 0)) f.push({ label: 'Конница врага заходит с фланга', value: -Math.round(COMBAT.flankBonus * 100 * def.reduce((s, a) => s + a.men.cav, 0) / Math.max(1, dm)) });
+  const ca = menIn(att, MOUNTED), cd = menIn(def, MOUNTED);
+  if (fa > fd * COMBAT.flankRatio && ca > 0) f.push({ label: 'Конница заходит с фланга', value: Math.round(COMBAT.flankBonus * 100 * ca / Math.max(1, am)) });
+  if (fd > fa * COMBAT.flankRatio && cd > 0) f.push({ label: 'Конница врага заходит с фланга', value: -Math.round(COMBAT.flankBonus * 100 * cd / Math.max(1, dm)) });
   const ma = isMixed(att), md = isMixed(def);
   if (ma) f.push({ label: 'Смешанная армия', value: Math.round(COMBAT.mixedBonus * 100) });
   if (md) f.push({ label: 'Смешанная армия врага', value: -Math.round(COMBAT.mixedBonus * 100) });
@@ -162,9 +173,7 @@ export function factors(att: Army[], def: Army[], era: number, terrain: Terrain,
   const td = COMBAT.terrainDefense[terrain];
   if (td > 1) f.push({ label: `Местность врага`, value: -Math.round((td - 1) * 100) });
   if (COMBAT.openTerrain.includes(terrain)) {
-    const cav = (arr: Army[]) => arr.reduce((s, a) => s + a.men.cav, 0);
-    const ca = cav(att) / Math.max(1, am), cd = cav(def) / Math.max(1, dm);
-    const v = Math.round((ca - cd) * COMBAT.cavOpenBonus * 100);
+    const v = Math.round((ca / Math.max(1, am) - cd / Math.max(1, dm)) * COMBAT.cavOpenBonus * 100);
     if (Math.abs(v) >= 2) f.push({ label: 'Конница на равнине', value: v });
   }
   const avgExp = (arr: Army[]) => arr.reduce((s, a) => s + a.exp * totalMen(a), 0) / Math.max(1, arr.reduce((s, a) => s + totalMen(a), 0));

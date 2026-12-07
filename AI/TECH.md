@@ -237,3 +237,11 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - Цепочка: эффекты → шина sfx (+ свёрточный реверб) → master → компрессор → выход; музыка → шина music → master. Громкость ползунков — в квадрате (ближе к слуху). `MIN_GAP` не даёт одному звуку повторяться чаще N мс.
 - **Файлы вместо синтеза:** `public/audio/manifest.json` — `{"sfx": {"war": "sfx/war.ogg"}, "music": [{"file": "music/x.ogg", "eras": [1,2], "mood": "peace"|"war", "title": "…"}]}`. Сэмпл с id эффекта заменяет рецепт. Музыка: трек по эпохе страны игрока и настроению (идёт ли у игрока война), смена настроения — плавный переход, между треками пауза 5–15 с, недавние треки не повторяются.
 - Источники звуков — только CC0; музыка — генерируется заранее (Gemini Lyria), ключ — в `.env` (в .gitignore).
+
+## Ветки войск (фундамент юнитов, 2026-12-07)
+- `src/data/units.ts` → `BRANCHES: Record<UnitClass, BranchDef>`: `line` (`front` — первая линия, ширина боя; `support` — вторая, `COMBAT.rangedWidth`, половина потерь), `menPerUnit`, `atkMod`/`defMod` (ключи `Mods`), `traits` (`mounted`, `siege`), `icon`, `abbr`, `gens` (поколения). `GENERATIONS[c]` = `BRANCHES[c].gens`.
+- Списки для горячего кода: `FRONT`, `SUPPORT`, `MOUNTED`, `NOT_MOUNTED`, `SIEGE_CLASSES`, `PER_UNIT`, `UNIT_ICON`.
+- Помощники: `perClass(fn)`, `emptyMen()`, `fillClasses(r, def)` (миграция и частичные составы), `sumMen(men, classes?)`.
+- **Новая ветка:** id в `UNIT_CLASSES` (`data/types.ts`) + строка в `BRANCHES` + иконка в `ui/Icons` и `ICON_PATH` (`render/ArmyLayer.ts`) + технологии с `unitGen` + вес для ИИ (`sim/ai.ts`). Сохранения дополняются в `Simulation.fromSave`.
+- **Детерминизм:** суммы людей по веткам складываются слева направо в порядке `UNIT_CLASSES` (`sumMen`, `menIn` в battle.ts) — так результаты совпадают с прежним кодом до бита.
+

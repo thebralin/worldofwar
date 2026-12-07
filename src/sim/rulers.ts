@@ -4,6 +4,7 @@ import { ARCHETYPES, FOCUS, GOV, GREATS, RULER, TRAITS, cultureOf, hasPerson, ru
 import type { Mods } from '../data/tech';
 import type { CountryState, Ruler } from '../data/types';
 import type { Simulation } from './Simulation';
+import { sumMen } from '../data/units';
 
 const ARCH_LIST = Object.keys(ARCHETYPES) as Archetype[];
 const FOCUS_LIST = Object.keys(FOCUS) as HeirFocus[];
@@ -308,7 +309,7 @@ function aiGovern(sim: Simulation, c: CountryState) {
   if (warrior && sim.enemiesOf(c.id).length) {
     if (!r.army || !sim.armies.has(r.army)) {
       let best = 0, men = 0;
-      for (const a of sim.armies.values()) if (a.owner === c.id) { const m = a.men.inf + a.men.cav + a.men.ranged; if (m > men) { men = m; best = a.id; } }
+      for (const a of sim.armies.values()) if (a.owner === c.id) { const m = sumMen(a.men); if (m > men) { men = m; best = a.id; } }
       if (best) leadArmy(sim, c.id, best);
     }
   } else if (r.army) leadArmy(sim, c.id, 0);

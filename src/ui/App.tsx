@@ -2,7 +2,7 @@ import { fitScale, type Game } from '../game/Game';
 import { useStore } from '../game/Store';
 import { ERA_NAMES, RESOURCE_ERA, RESOURCE_RU, SEASONS, TERRAIN_RU } from '../data/config';
 import { ERA_ROMAN } from '../data/tech';
-import { GENERATIONS, UNIT_CLASS_RU, calcUpgradeCost, genLabel, genName, genStats, recruitOffer, upgradeTargets } from '../data/units';
+import { GENERATIONS, UNIT_CLASS_RU, UNIT_ICON, calcUpgradeCost, sumMen, genLabel, genName, genStats, recruitOffer, upgradeTargets } from '../data/units';
 import { CityBuildings, EconomyWindow, ResearchChip, resourceHint, resourceNeed } from './Economy';
 import { TechWindow } from './TechTree';
 import { DiplomacyWindow } from './Diplomacy';
@@ -13,7 +13,7 @@ import { UNREST, assimIncome } from '../data/unrest';
 import { ElectionWindow, RulerWindow } from './Rulers';
 import { FleetPanel, Shipyard } from './Fleet';
 import { GOV, ARCHETYPES, hasPerson } from '../data/rulers';
-import { UNIT_CLASSES, type Army, type CountryState, type Snapshot, type Training, type UnitClass } from '../data/types';
+import { UNIT_CLASSES, type Army, type CountryState, type Snapshot, type Training } from '../data/types';
 import { Flag, Icon } from './Icons';
 import { CollapseBtn, collapsedClass, isCollapsed } from './Collapse';
 import { CountryLands } from './Lands';
@@ -32,7 +32,6 @@ import { sound, type SoundSettings } from '../audio/Sound';
 const fmt = (n: number) => Math.floor(n).toLocaleString('ru-RU');
 const fmtDelta = (n: number) => (n >= 0 ? '+' : '−') + Math.abs(n).toLocaleString('ru-RU', { maximumFractionDigits: Math.abs(n) < 10 ? 1 : 0 });
 const yearText = (y: number) => (y < 0 ? `${-y} г. до н.э.` : `${y} г.`);
-const UNIT_ICON: Record<UnitClass, string> = { inf: 'shield', cav: 'horse', ranged: 'cat' };
 
 export function App({ game }: { game: Game }) {
   const s = useStore(game.store);
@@ -219,7 +218,7 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
   const s = game.store.get();
   const p = game.province(army.province)!;
   const mine = army.owner === player;
-  const men = army.men.inf + army.men.cav + army.men.ranged;
+  const men = sumMen(army.men);
   const stars = '★'.repeat(Math.floor(army.exp)) + '☆'.repeat(3 - Math.floor(army.exp));
   const dest = army.path.length ? game.province(army.path[army.path.length - 1])?.name : null;
   const battle = army.inBattle ? snap.battles.find((b) => b.id === army.inBattle) : null;
@@ -267,7 +266,7 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
         </div>
         {army.supply !== undefined && (() => {
           // снабжение (sim/supply.ts): нагрузка — все армии нашей стороны в провинции
-          const load = snap.armies.filter((x) => x.province === army.province && (x.owner === army.owner || game.isFriendly(army.owner, x.owner))).reduce((t, x) => t + x.men.inf + x.men.cav + x.men.ranged, 0);
+          const load = snap.armies.filter((x) => x.province === army.province && (x.owner === army.owner || game.isFriendly(army.owner, x.owner))).reduce((t, x) => t + sumMen(x.men), 0);
           const over = army.supply > 0 && load > army.supply;
           return (
             <div class={'small ' + (over ? 'state bad' : 'k')} title="Сколько солдат прокормит эта провинция. На чужой земле и вдали от своих — меньше. Сверх лимита армия теряет людей (до 4% в четверть года) и мораль.">
@@ -452,7 +451,7 @@ function ProvincePanel({ game, id, snap, player }: { game: Game; id: number; sna
           {armies.map((a) => (
             <button class="army-chip" onClick={() => game.selectArmy(a.id)}>
               <Flag cid={a.owner} color={game.countryColors.get(a.owner)!} w={16} h={11} />
-              <span>{a.name}</span><b>{fmt(a.men.inf + a.men.cav + a.men.ranged)}</b>
+              <span>{a.name}</span><b>{fmt(sumMen(a.men))}</b>
             </button>
           ))}
         </div>
@@ -710,8 +709,8 @@ function ModalView({ game, snap }: { game: Game; snap: Snapshot }) {
   }
   const name = game.countryNames.get(m.target);
   if (m.kind === 'war') {
-    const their = snap.armies.filter((a) => a.owner === m.target).reduce((s, a) => s + a.men.inf + a.men.cav + a.men.ranged, 0);
-    const ours = snap.armies.filter((a) => a.owner === me).reduce((s, a) => s + a.men.inf + a.men.cav + a.men.ranged, 0);
+    const their = snap.armies.filter((a) => a.owner === m.target).reduce((s, a) => s + sumMen(a.men), 0);
+    const ours = snap.armies.filter((a) => a.owner === me).reduce((s, a) => s + sumMen(a.men), 0);
     const block = game.warBlock(me, m.target);
     return (
       <div class="modal-bg" onClick={() => game.openModal(null)}>

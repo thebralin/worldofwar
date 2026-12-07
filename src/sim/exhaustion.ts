@@ -9,6 +9,7 @@
 import type { CountryState } from '../data/types';
 import type { Mods } from '../data/tech';
 import type { Simulation } from './Simulation';
+import { totalMen } from './battle';
 
 export const EXH = {
   /** до этого уровня штрафов нет */
@@ -76,7 +77,7 @@ function add(c: CountryState | undefined, v: number) {
 
 /** Итог боя: потери и победа/поражение */
 export function onBattle(sim: Simulation, winner: string, loser: string, winnerLoss: number, loserLoss: number) {
-  const menOf = (cid: string) => { let s = 0; for (const a of sim.armies.values()) if (a.owner === cid) s += a.men.inf + a.men.cav + a.men.ranged; return s; };
+  const menOf = (cid: string) => { let s = 0; for (const a of sim.armies.values()) if (a.owner === cid) s += totalMen(a); return s; };
   for (const [cid, loss, won] of [[winner, winnerLoss, true], [loser, loserLoss, false]] as const) {
     const c = sim.countries.get(cid);
     if (!c) continue;

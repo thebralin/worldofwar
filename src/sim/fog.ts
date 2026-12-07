@@ -6,6 +6,7 @@
 // В LAN хост шлёт каждому игроку только то, что он видит (runner.ts / lanServer.ts).
 import type { Snapshot } from '../data/types';
 import type { Simulation } from './Simulation';
+import { MOUNTED, sumMen } from '../data/units';
 import * as diplo from './diplomacy';
 
 /** Страны, делящие поле зрения с country: она сама, союзники, вассалы, сюзерен */
@@ -38,8 +39,8 @@ export function visibility(sim: Simulation, country: string): Set<number> {
   for (const [p, o] of sim.owners) if (who.has(o) || who.has(sim.controllers.get(p) ?? '')) add(p, 1);
   for (const a of sim.armies.values()) {
     if (!who.has(a.owner)) continue;
-    const men = a.men.inf + a.men.cav + a.men.ranged;
-    const scout = a.men.cav >= men * 0.5 || (sim.countries.get(a.owner)?.era ?? 1) >= 5;
+    const men = sumMen(a.men);
+    const scout = sumMen(a.men, MOUNTED) >= men * 0.5 || (sim.countries.get(a.owner)?.era ?? 1) >= 5;
     add(a.province, scout ? 2 : 1);
   }
   for (const f of sim.fleets.values()) if (who.has(f.owner)) add(f.zone, 1);

@@ -2,16 +2,14 @@
 // окно «Армия» — корпуса, приказы, фронты, шаблон и мобилизация.
 import { useState } from 'preact/hooks';
 import type { Game } from '../game/Game';
-import { GENERATIONS, MOBILIZE, UNIT_CLASS_RU, recruitOffer } from '../data/units';
+import { GENERATIONS, MOBILIZE, PER_UNIT, UNIT_CLASS_RU, UNIT_ICON, emptyMen, recruitOffer, sumMen } from '../data/units';
 import { UNIT_CLASSES, type Army, type Corps, type Snapshot, type UnitClass } from '../data/types';
 import { Flag, Icon } from './Icons';
 import { CollapseBtn, collapsedClass } from './Collapse';
 import { corpsColor } from '../render/ArmyLayer';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('ru-RU');
-const men = (a: Army) => a.men.inf + a.men.cav + a.men.ranged;
-const PER_UNIT: Record<UnitClass, number> = { inf: 1000, cav: 1000, ranged: 500 };
-const UNIT_ICON: Record<UnitClass, string> = { inf: 'shield', cav: 'horse', ranged: 'cat' };
+const men = (a: Army) => sumMen(a.men);
 
 /** Краткое описание приказа корпуса */
 export function orderText(game: Game, k: Corps): string {
@@ -289,7 +287,7 @@ function CorpsDetail({ game, snap, k }: { game: Game; snap: Snapshot; k: Corps }
   const c = snap.countries[me];
   const [name, setName] = useState(k.name);
   const armies = k.armies.map((id) => snap.armies.find((a) => a.id === id)).filter((a): a is Army => !!a);
-  const have: Record<UnitClass, number> = { inf: 0, cav: 0, ranged: 0 };
+  const have = emptyMen();
   for (const a of armies) for (const u of UNIT_CLASSES) have[u] += a.men[u] / PER_UNIT[u];
   const queued = snap.training.filter((t) => t.corps === k.id).length;
   // против кого фронт: сначала враги, потом соседи по карте

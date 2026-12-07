@@ -1,7 +1,7 @@
 // Флот в интерфейсе: панель флота и верфь в прибрежном городе.
 import type { Game } from '../game/Game';
 import { SHIP_GENS, availShipGen, shipStats } from '../data/ships';
-import { genName } from '../data/units';
+import { genName, sumMen } from '../data/units';
 import { UNIT_CLASSES, type Fleet, type Snapshot } from '../data/types';
 import { Flag, Icon } from './Icons';
 import { CollapseBtn, collapsedClass } from './Collapse';
@@ -14,7 +14,7 @@ export function FleetPanel({ game, f, snap, player }: { game: Game; f: Fleet; sn
   const zone = game.province(f.zone)!;
   const st = shipStats(f.gen);
   const cap = f.ships * st.capacity;
-  const men = f.cargo.reduce((t, a) => t + a.men.inf + a.men.cav + a.men.ranged, 0);
+  const men = f.cargo.reduce((t, a) => t + sumMen(a.men), 0);
   const dest = f.landAt ? game.province(f.landAt)?.name : f.path.length ? game.province(f.path[f.path.length - 1])?.name : null;
   // армии рядом, которые могут сесть
   const near = mine ? snap.armies.filter((a) => a.owner === f.owner && !a.inBattle && !a.path.length && (a.province === f.zone || (zone.sea && zone.neighbors.includes(a.province)))) : [];
@@ -38,7 +38,7 @@ export function FleetPanel({ game, f, snap, player }: { game: Game; f: Fleet; sn
         <div class="small">На борту: <b>{fmt(men)}</b> из {fmt(cap)} чел.</div>
         {f.cargo.map((a) => (
           <div class="urow small"><span class="grow">{a.name}</span>
-            <span class="k">{UNIT_CLASSES.filter((c) => a.men[c] > 0).map((c) => genName(c, a.gen[c])).join(', ')}</span><b class="num">{fmt(a.men.inf + a.men.cav + a.men.ranged)}</b></div>
+            <span class="k">{UNIT_CLASSES.filter((c) => a.men[c] > 0).map((c) => genName(c, a.gen[c])).join(', ')}</span><b class="num">{fmt(sumMen(a.men))}</b></div>
         ))}
         {f.inBattle && <div class="state bad">Морской бой</div>}
         {!f.inBattle && dest && <div class="state">{f.landAt ? 'Высадка' : 'Курс'} → {dest} {mine && <button class="mini ml" onClick={() => game.fleetStop(f.id)}>Стоп</button>}</div>}

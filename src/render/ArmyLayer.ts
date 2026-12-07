@@ -1,17 +1,18 @@
 import type { Camera } from './Camera';
 import { UNIT_CLASSES, type Army, type Battle, type Corps, type Fleet, type ProvinceDef, type Siege, type UnitClass } from '../data/types';
 import { drawFlag, flagDesign } from '../ui/flags';
+import { PER_UNIT, UNIT_ICON, perClass, sumMen } from '../data/units';
 
 // Иконки классов войск (те же контуры, что в интерфейсе), рисуются на плашке армии
-const ICON: Record<UnitClass, Path2D> = {
-  inf: new Path2D('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
-  cav: new Path2D('M5 20l2-6-2-3 4-6 7 1 3 4-2 2-3-1-1 3 2 6'),
-  ranged: new Path2D('M4 20h16M7 20l3-8h4l3 8M10 12L6 5M5 5h3'),
+// по имени иконки ветки (BRANCHES[ветка].icon)
+const ICON_PATH: Record<string, Path2D> = {
+  shield: new Path2D('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
+  horse: new Path2D('M5 20l2-6-2-3 4-6 7 1 3 4-2 2-3-1-1 3 2 6'),
+  cat: new Path2D('M4 20h16M7 20l3-8h4l3 8M10 12L6 5M5 5h3'),
 };
+const ICON: Record<UnitClass, Path2D> = perClass((c) => ICON_PATH[UNIT_ICON[c]] ?? ICON_PATH.shield);
 const SHIP = new Path2D('M3 15h18l-3 5H6zM12 3v12M12 4l6 8h-6');
 const MEN = new Path2D('M12 4a3 3 0 1 0 0.01 0M6 21v-4a6 6 0 0 1 12 0v4');
-/** людей в одном отряде класса */
-const PER_UNIT: Record<UnitClass, number> = { inf: 1000, cav: 1000, ranged: 500 };
 const unitsText = (men: number, c: UnitClass) => {
   const u = men / PER_UNIT[c];
   return u >= 1 ? String(Math.round(u)) : u.toFixed(1).replace('.', ',');
@@ -469,7 +470,7 @@ export class ArmyLayer {
         continue;
       }
       const ships = f.ships >= 1 ? String(Math.round(f.ships)) : f.ships.toFixed(1).replace('.', ',');
-      const men = f.cargo.reduce((t, a) => t + a.men.inf + a.men.cav + a.men.ranged, 0);
+      const men = f.cargo.reduce((t, a) => t + sumMen(a.men), 0);
       const menT = men > 0 ? `${Math.round(men / 1000)}т` : '';
       const iconS = 14 * S, fw = 22 * S, fh = 15 * S;
       let inner = iconS + 2 * S + ctx.measureText(ships).width;

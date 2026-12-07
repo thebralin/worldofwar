@@ -3,7 +3,7 @@
 import { MOVE } from '../data/units';
 import { NAVAL, SHIP_GENS, availShipGen, shipStats } from '../data/ships';
 import { BUILDING_BY_ID } from '../data/buildings';
-import type { Army, Fleet } from '../data/types';
+import { UNIT_CLASSES, type Army, type Fleet } from '../data/types';
 import { totalMen } from './battle';
 import { findPath } from './path';
 import type { Simulation } from './Simulation';
@@ -231,7 +231,7 @@ function hit(sim: Simulation, fs: Fleet[], lost: number, losses: Map<number, num
     const frac = f.ships > 0 ? l / f.ships : 1;
     f.ships -= l;
     f.morale = Math.max(0, f.morale - (2.5 * frac + 0.03));
-    for (const a of f.cargo) for (const k of ['inf', 'cav', 'ranged'] as const) a.men[k] *= 1 - frac; // тонут и солдаты
+    for (const a of f.cargo) for (const k of UNIT_CLASSES) a.men[k] *= 1 - frac; // тонут и солдаты
     losses.set(f.id, (losses.get(f.id) ?? 0) + l);
   }
 }

@@ -1,5 +1,6 @@
-// Классы войск и их поколения (GDD §6): шесть эпох, у каждого класса шесть поколений.
-import type { Army, Resource, Terrain, UnitClass } from './types';
+// Ветки войск и их поколения (GDD §6; фундамент юнитов — решение 2026-12-07): ветка = линия апгрейда,
+// поколение = тип юнита эпохи. Новая ветка — строка BRANCHES (+ id в UNIT_CLASSES), без правок по коду.
+import { UNIT_CLASSES, type Army, type Resource, type Terrain, type UnitClass } from './types';
 
 export interface UnitGen {
   name: string;
@@ -12,39 +13,114 @@ export interface UnitGen {
   needs?: Resource;
 }
 
-export const UNIT_CLASS_RU: Record<UnitClass, string> = { inf: 'пехота', cav: 'кавалерия/броня', ranged: 'дальний удар' };
-export const UNIT_SHORT_RU: Record<UnitClass, string> = { inf: 'Пехота', cav: 'Конница', ranged: 'Дал. удар' };
+/**
+ * Особенности ветки или поколения (решение 2026-12-07, фундамент юнитов). Вместо проверок «это конница?» по коду.
+ * mounted — бонус на открытой местности, фланг, быстрый марш без пехоты, вязнет в горах/джунглях, преследует;
+ * siege — ускоряет осаду.
+ */
+export type UnitTrait = 'mounted' | 'siege';
+
+/** Ветка войск = линия апгрейда: поколения — типы юнитов по эпохам (Легионеры → … → Мотопехота) */
+export interface BranchDef {
+  id: UnitClass;
+  /** «пехота», «кавалерия/броня» — в тексте */
+  name: string;
+  /** коротко, с заглавной — в кнопках и списках */
+  short: string;
+  /** сокращение в сводках шаблонов: «6 пех · 2 кон» */
+  abbr: string;
+  /** иконка ui/Icon и рисунок на карте */
+  icon: string;
+  /** линия боя: front — первая (занимает ширину боя), support — вторая (ограничена COMBAT.rangedWidth, несёт половину потерь) */
+  line: 'front' | 'support';
+  /** людей в одном отряде (найм, шаблоны, перевооружение) */
+  menPerUnit: number;
+  /** какой модификатор технологий усиливает атаку / защиту ветки */
+  atkMod: 'infAttack' | 'cavAttack' | 'rangedAttack';
+  defMod?: 'infDefense';
+  traits: UnitTrait[];
+  gens: UnitGen[];
+}
 
 const g = (name: string, attack: number, defense: number, gold: number, production: number, upkeep: number, trainTicks: number, needs?: Resource, manpower = 1000): UnitGen =>
   ({ name, attack, defense, cost: { gold, production, manpower }, upkeep, trainTicks, needs });
 
-/** GENERATIONS[класс][поколение-1]. Разница в поколение ≈ +30% к силе (GDD: ≈ +25%). */
-export const GENERATIONS: Record<UnitClass, UnitGen[]> = {
-  inf: [
-    g('Легионеры', 1.0, 1.2, 20, 10, 3, 12),
-    g('Латники', 1.4, 1.7, 35, 20, 4.5, 16, 'iron'),
-    g('Мушкетёры', 1.85, 2.2, 45, 30, 6, 16),
-    g('Стрелки', 2.4, 2.9, 60, 45, 8, 18),
-    g('Пехота', 3.1, 3.8, 80, 65, 10, 18),
-    g('Мотопехота', 4.0, 4.9, 110, 90, 13, 20, 'oil'),
-  ],
-  cav: [
-    g('Конница', 1.6, 0.8, 40, 15, 6, 18, 'horses'),
-    g('Рыцари', 2.3, 1.2, 70, 30, 9, 24, 'horses'),
-    g('Кирасиры', 2.9, 1.6, 85, 40, 10, 24, 'horses'),
-    g('Драгуны', 3.6, 2.2, 100, 55, 12, 24, 'horses'),
-    g('Танки', 5.2, 4.0, 160, 120, 18, 30, 'oil'),
-    g('Основные танки', 6.8, 5.4, 220, 170, 24, 36, 'oil'),
-  ],
-  ranged: [
-    g('Катапульты', 1.3, 0.5, 30, 25, 4, 24, 'wood', 500),
-    g('Требушеты', 1.9, 0.6, 50, 45, 6, 30, 'wood', 500),
-    g('Пушки', 2.6, 0.8, 65, 60, 7, 30, 'iron', 500),
-    g('Артиллерия', 3.5, 1.1, 85, 80, 9, 30, 'iron', 500),
-    g('Авиация', 4.8, 1.4, 140, 130, 15, 36, 'oil', 500),
-    g('Ракеты и дроны', 6.3, 1.8, 190, 180, 20, 36, 'oil', 500),
-  ],
+/** Ветки войск. Разница в поколение ≈ +30% к силе (GDD: ≈ +25%). Порядок ключей = UNIT_CLASSES (важно для детерминизма сумм). */
+export const BRANCHES: Record<UnitClass, BranchDef> = {
+  inf: {
+    id: 'inf', name: 'пехота', short: 'Пехота', abbr: 'пех', icon: 'shield', line: 'front', menPerUnit: 1000,
+    atkMod: 'infAttack', defMod: 'infDefense', traits: [],
+    gens: [
+      g('Легионеры', 1.0, 1.2, 20, 10, 3, 12),
+      g('Латники', 1.4, 1.7, 35, 20, 4.5, 16, 'iron'),
+      g('Мушкетёры', 1.85, 2.2, 45, 30, 6, 16),
+      g('Стрелки', 2.4, 2.9, 60, 45, 8, 18),
+      g('Пехота', 3.1, 3.8, 80, 65, 10, 18),
+      g('Мотопехота', 4.0, 4.9, 110, 90, 13, 20, 'oil'),
+    ],
+  },
+  cav: {
+    id: 'cav', name: 'кавалерия/броня', short: 'Конница', abbr: 'кон', icon: 'horse', line: 'front', menPerUnit: 1000,
+    atkMod: 'cavAttack', traits: ['mounted'],
+    gens: [
+      g('Конница', 1.6, 0.8, 40, 15, 6, 18, 'horses'),
+      g('Рыцари', 2.3, 1.2, 70, 30, 9, 24, 'horses'),
+      g('Кирасиры', 2.9, 1.6, 85, 40, 10, 24, 'horses'),
+      g('Драгуны', 3.6, 2.2, 100, 55, 12, 24, 'horses'),
+      g('Танки', 5.2, 4.0, 160, 120, 18, 30, 'oil'),
+      g('Основные танки', 6.8, 5.4, 220, 170, 24, 36, 'oil'),
+    ],
+  },
+  ranged: {
+    id: 'ranged', name: 'дальний удар', short: 'Дал. удар', abbr: 'дал', icon: 'cat', line: 'support', menPerUnit: 500,
+    atkMod: 'rangedAttack', traits: ['siege'],
+    gens: [
+      g('Катапульты', 1.3, 0.5, 30, 25, 4, 24, 'wood', 500),
+      g('Требушеты', 1.9, 0.6, 50, 45, 6, 30, 'wood', 500),
+      g('Пушки', 2.6, 0.8, 65, 60, 7, 30, 'iron', 500),
+      g('Артиллерия', 3.5, 1.1, 85, 80, 9, 30, 'iron', 500),
+      g('Авиация', 4.8, 1.4, 140, 130, 15, 36, 'oil', 500),
+      g('Ракеты и дроны', 6.3, 1.8, 190, 180, 20, 36, 'oil', 500),
+    ],
+  },
 };
+
+/** Запись по всем веткам: perClass((c) => 0) */
+export function perClass<T>(fn: (c: UnitClass) => T): Record<UnitClass, T> {
+  const r = {} as Record<UnitClass, T>;
+  for (const c of UNIT_CLASSES) r[c] = fn(c);
+  return r;
+}
+/** Пустой состав армии / шаблона */
+export const emptyMen = (): Record<UnitClass, number> => perClass(() => 0);
+/** Дополнить запись недостающими ветками (миграция сохранений, частичный состав) */
+export function fillClasses(r: Partial<Record<UnitClass, number>> | undefined, def: number): Record<UnitClass, number> {
+  return perClass((c) => r?.[c] ?? def);
+}
+
+export const hasTrait = (c: UnitClass, t: UnitTrait) => BRANCHES[c].traits.includes(t);
+/** Ветки с особенностью / линией — заранее, чтобы не фильтровать в горячем коде */
+export const MOUNTED: UnitClass[] = UNIT_CLASSES.filter((c) => hasTrait(c, 'mounted'));
+export const NOT_MOUNTED: UnitClass[] = UNIT_CLASSES.filter((c) => !hasTrait(c, 'mounted'));
+export const SIEGE_CLASSES: UnitClass[] = UNIT_CLASSES.filter((c) => hasTrait(c, 'siege'));
+export const FRONT: UnitClass[] = UNIT_CLASSES.filter((c) => BRANCHES[c].line === 'front');
+export const SUPPORT: UnitClass[] = UNIT_CLASSES.filter((c) => BRANCHES[c].line === 'support');
+/** Людей в отряде ветки */
+export const PER_UNIT: Record<UnitClass, number> = perClass((c) => BRANCHES[c].menPerUnit);
+
+/** Сумма людей по веткам (по умолчанию — все). Порядок сложения фиксирован — детерминизм. */
+export function sumMen(men: Record<UnitClass, number>, classes: readonly UnitClass[] = UNIT_CLASSES): number {
+  let s = 0;
+  for (const c of classes) s += men[c];
+  return s;
+}
+
+export const UNIT_CLASS_RU: Record<UnitClass, string> = perClass((c) => BRANCHES[c].name);
+export const UNIT_SHORT_RU: Record<UnitClass, string> = perClass((c) => BRANCHES[c].short);
+export const UNIT_ICON: Record<UnitClass, string> = perClass((c) => BRANCHES[c].icon);
+
+/** GENERATIONS[ветка][поколение-1] — короткий доступ к BRANCHES[ветка].gens */
+export const GENERATIONS: Record<UnitClass, UnitGen[]> = perClass((c) => BRANCHES[c].gens);
 
 export const MEN_PER_UNIT = 1000;
 export const MAX_GEN = 6;
@@ -224,17 +300,17 @@ export const SIEGE = {
 
 /** Поколения, до которых можно перевооружиться: изученные с учётом ресурсов */
 export function upgradeTargets(gens: Record<UnitClass, number>, resources: Partial<Record<string, number>>): Record<UnitClass, number> {
-  return { inf: availGen('inf', gens.inf, resources), cav: availGen('cav', gens.cav, resources), ranged: availGen('ranged', gens.ranged, resources) };
+  return perClass((c) => availGen(c, gens[c], resources));
 }
 
 /** Стоимость перевооружения армии до поколений targets (null — нечего улучшать). Общая для симуляции и интерфейса. */
 export function calcUpgradeCost(a: Army, targets: Record<UnitClass, number>): { gold: number; production: number } | null {
   let gold = 0, production = 0;
-  for (const k of ['inf', 'cav', 'ranged'] as UnitClass[]) {
+  for (const k of UNIT_CLASSES) {
     const target = targets[k] ?? 1;
     if (target < 1 || a.men[k] <= 0 || a.gen[k] >= target - 1e-6) continue;
     const g = GENERATIONS[k][target - 1];
-    const units = a.men[k] / (k === 'ranged' ? 500 : MEN_PER_UNIT);
+    const units = a.men[k] / PER_UNIT[k];
     gold += units * g.cost.gold * 0.5 * (target - a.gen[k]);
     production += units * g.cost.production * 0.5 * (target - a.gen[k]);
   }

@@ -5,11 +5,12 @@
 // Отдельный найм отрядов остаётся.
 import { UNIT_CLASSES, type DivTemplate, type UnitClass } from '../data/types';
 import { TEMPLATE, PER_UNIT } from '../data/templates';
+import { emptyMen, sumMen } from '../data/units';
 import { depthMap } from './supply';
 import type { Simulation } from './Simulation';
 
 const clampUnits = (u: Record<UnitClass, number>): Record<UnitClass, number> => {
-  const out = { inf: 0, cav: 0, ranged: 0 };
+  const out = emptyMen();
   for (const c of UNIT_CLASSES) out[c] = Math.max(0, Math.min(TEMPLATE.maxUnits, Math.round(Number(u?.[c]) || 0)));
   return out;
 };
@@ -17,7 +18,7 @@ const clampUnits = (u: Record<UnitClass, number>): Record<UnitClass, number> => 
 /** Создать (id нет) или изменить шаблон */
 export function saveTemplate(sim: Simulation, country: string, t: { id?: number; name: string; units: Record<UnitClass, number> }): DivTemplate | null {
   const units = clampUnits(t.units);
-  if (units.inf + units.cav + units.ranged === 0) { fail(sim, country, 'в шаблоне нет ни одного отряда'); return null; }
+  if (sumMen(units) === 0) { fail(sim, country, 'в шаблоне нет ни одного отряда'); return null; }
   const name = String(t.name ?? '').trim().slice(0, 40) || 'Дивизия';
   if (t.id) {
     const old = sim.templates.get(t.id);
@@ -98,7 +99,7 @@ export function reinforceStep(sim: Simulation) {
       const need = { gold: cost.gold * add, production: cost.production * add, manpower: cost.manpower * add };
       if (c.gold < need.gold || c.production < need.production || c.manpower < need.manpower) continue;
       c.gold -= need.gold; c.production -= need.production; c.manpower -= need.manpower;
-      const men = add * PER_UNIT[k], before = a.men.inf + a.men.cav + a.men.ranged, cls = a.men[k];
+      const men = add * PER_UNIT[k], before = sumMen(a.men), cls = a.men[k];
       a.gen[k] = cls + men > 0 ? (a.gen[k] * cls + gen * men) / (cls + men) : gen;
       a.men[k] += men;
       a.exp = (a.exp * before) / (before + men); // новобранцы снижают опыт

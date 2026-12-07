@@ -1,6 +1,7 @@
 // Дипломатия: отношения, угроза, договоры, вступление союзников в войны, коалиции.
 // Функции работают над состоянием Simulation (как ai.ts) — так ядро симуляции не разрастается.
-import type { DiploAction, DiploPreview, ProposalKind, Scenario, Treaty, TreatyKind } from '../data/types';
+import { sumMen } from '../data/units';
+import { UNIT_CLASSES, type DiploAction, type DiploPreview, type ProposalKind, type Scenario, type Treaty, type TreatyKind } from '../data/types';
 import { totalMen } from './battle';
 import type { Simulation } from './Simulation';
 import { rulerOpinion } from './rulers';
@@ -88,7 +89,7 @@ export function neighborsOf(sim: Simulation, c: string): Set<string> {
 /** Военная сила страны (с учётом поколений через численность и опыт) */
 export function power(sim: Simulation, c: string): number {
   let p = 0;
-  for (const a of sim.armies.values()) if (a.owner === c) p += totalMen(a) * (0.6 + 0.4 * a.morale) * (1 + 0.1 * a.exp) * (1 + 0.3 * ((a.gen.inf + a.gen.cav + a.gen.ranged) / 3 - 1));
+  for (const a of sim.armies.values()) if (a.owner === c) p += totalMen(a) * (0.6 + 0.4 * a.morale) * (1 + 0.1 * a.exp) * (1 + 0.3 * (sumMen(a.gen) / UNIT_CLASSES.length - 1));
   return p + (sim.countries.get(c)?.provinces ?? 0) * 150; // ополчение/потенциал
 }
 

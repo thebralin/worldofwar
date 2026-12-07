@@ -9,6 +9,7 @@
 import { UNIT_CLASSES, type Army } from '../data/types';
 import { REBELS, UNREST, assimIncome } from '../data/unrest';
 import type { Simulation } from './Simulation';
+import { FRONT, sumMen } from '../data/units';
 
 /** Владелец провинции сменился: начать ассимиляцию (или снять — земля вернулась прежнему хозяину) */
 export function onOwnerChange(sim: Simulation, pid: number, prev: string | null, next: string | null) {
@@ -92,7 +93,7 @@ export function unrestStep(sim: Simulation) {
     if (sim.rng.next() < revoltChance(sim, pid) * k) {
       restless.add(e.country);
       const a = spawnRebels(sim, pid, e.country);
-      sim.events.push({ kind: 'revolt', country: e.country, province: pid, men: a.men.inf + a.men.cav });
+      sim.events.push({ kind: 'revolt', country: e.country, province: pid, men: sumMen(a.men, FRONT) });
     }
   }
   // страховка (плейтест 5): провинцию держит страна, которая не воюет с хозяином (так бывало после подавления
@@ -133,7 +134,7 @@ export function unrestStep(sim: Simulation) {
     const owner = sim.owners.get(a.province);
     if (!owner) { sim.armies.delete(a.id); continue; }
     if (sim.controllers.get(a.province) !== REBELS || sim.sieges.get(a.province)?.country === REBELS) continue;
-    if (a.men.inf + a.men.cav < 2000 || !sim.rng.chance(UNREST.spreadChance)) continue;
+    if (sumMen(a.men, FRONT) < 2000 || !sim.rng.chance(UNREST.spreadChance)) continue;
     const next = sim.prov(a.province).neighbors
       .filter((n) => sim.owners.get(n) === owner && sim.assim.has(n) && sim.controllers.get(n) !== REBELS && !sim.armiesAt(n).length)
       .sort((x, y) => (sim.assim.get(x)!.value - sim.assim.get(y)!.value) || x - y)[0];

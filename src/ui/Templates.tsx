@@ -3,12 +3,11 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game/Game';
 import { UNIT_CLASSES, type CountryState, type DivTemplate, type Snapshot, type UnitClass } from '../data/types';
-import { COMBAT, GENERATIONS, UNIT_CLASS_RU, genStats, recruitOffer } from '../data/units';
+import { BRANCHES, COMBAT, FRONT, GENERATIONS, MOUNTED, SUPPORT, UNIT_CLASS_RU, UNIT_ICON, fillClasses, genStats, hasTrait, recruitOffer, sumMen } from '../data/units';
 import { PER_UNIT, TEMPLATE, TEMPLATE_PRESETS } from '../data/templates';
 import { combatWidth } from '../sim/battle';
 import { Icon } from './Icons';
 
-const UNIT_ICON: Record<UnitClass, string> = { inf: 'shield', cav: 'horse', ranged: 'cat' };
 const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
 
 /** Цена дивизии и сводка (на стороне интерфейса — по ценам найма страны) */
@@ -23,13 +22,14 @@ export function divisionInfo(c: CountryState, units: Record<UnitClass, number>) 
     const st = genStats(k, offer?.gen ?? 1);
     gold += cost.gold * n; production += cost.production * n; manpower += cost.manpower * n; upkeep += st.upkeep * n;
     const m = n * PER_UNIT[k];
-    attack += m * st.attack * (k === 'cav' ? 1 + COMBAT.cavOpenBonus / 2 : 1); defW += m * st.defense; men += m;
+    attack += m * st.attack * (hasTrait(k, 'mounted') ? 1 + COMBAT.cavOpenBonus / 2 : 1); defW += m * st.defense; men += m;
     train = Math.max(train, def.trainTicks);
   }
-  const total = units.inf + units.cav + units.ranged;
-  const mixed = units.cav > 0 && units.ranged > 0 && units.inf * PER_UNIT.inf >= men * 0.5;
+  const total = sumMen(units);
+  const foot = FRONT.filter((k) => !MOUNTED.includes(k)).reduce((s, k) => s + units[k] * PER_UNIT[k], 0);
+  const mixed = sumMen(units, MOUNTED) > 0 && sumMen(units, SUPPORT) > 0 && foot >= men * 0.5;
   return { gold, production, manpower, upkeep, attack: attack * (mixed ? 1 + COMBAT.mixedBonus : 1), defense: men ? defW / men : 0, men, train, total, mixed,
-    front: units.inf * PER_UNIT.inf + units.cav * PER_UNIT.cav };
+    front: FRONT.reduce((s, k) => s + units[k] * PER_UNIT[k], 0) };
 }
 
 /** Окно «Шаблоны дивизий» */
@@ -39,10 +39,10 @@ export function TemplatesWindow({ game, snap, me }: { game: Game; snap: Snapshot
   const [sel, setSel] = useState<number | null>(mine[0]?.id ?? null);
   const cur = mine.find((t) => t.id === sel);
   const [draft, setDraft] = useState<{ id?: number; name: string; units: Record<UnitClass, number> }>(
-    cur ? { id: cur.id, name: cur.name, units: { ...cur.units } } : { name: 'Новая дивизия', units: { inf: 6, cav: 2, ranged: 2 } });
+    cur ? { id: cur.id, name: cur.name, units: { ...cur.units } } : { name: 'Новая дивизия', units: fillClasses({ inf: 6, cav: 2, ranged: 2 }, 0) });
   const pick = (t: DivTemplate | null) => {
     setSel(t?.id ?? null);
-    setDraft(t ? { id: t.id, name: t.name, units: { ...t.units } } : { name: 'Новая дивизия', units: { inf: 6, cav: 2, ranged: 2 } });
+    setDraft(t ? { id: t.id, name: t.name, units: { ...t.units } } : { name: 'Новая дивизия', units: fillClasses({ inf: 6, cav: 2, ranged: 2 }, 0) });
   };
   const setUnits = (k: UnitClass, v: number) => setDraft({ ...draft, units: { ...draft.units, [k]: Math.max(0, Math.min(TEMPLATE.maxUnits, v)) } });
   const info = divisionInfo(c, draft.units);
@@ -62,7 +62,7 @@ export function TemplatesWindow({ game, snap, me }: { game: Game; snap: Snapshot
           <div class="tpl-list">
             {mine.map((t) => (
               <button class={'tpl-item' + (t.id === sel ? ' on' : '')} onClick={() => pick(t)}>
-                <b>{t.name}</b><span class="small k">{t.units.inf} пех · {t.units.cav} кон · {t.units.ranged} дал</span>
+                <b>{t.name}</b><span class="small k">{UNIT_CLASSES.map((k) => `${t.units[k]} ${BRANCHES[k].abbr}`).join(' · ')}</span>
               </button>
             ))}
             <button class={'tpl-item' + (sel === null ? ' on' : '')} onClick={() => pick(null)}><b>+ Новый шаблон</b></button>
@@ -121,7 +121,7 @@ export function DivisionRecruit({ game, snap, pid, me }: { game: Game; snap: Sna
       <div class="row gap">
         <span class="k small">Дивизия:</span>
         <select class="sb-sel wide grow" value={t.id} onChange={(e) => setSel(Number((e.target as HTMLSelectElement).value))}>
-          {mine.map((x) => <option value={x.id}>{x.name} ({x.units.inf}/{x.units.cav}/{x.units.ranged})</option>)}
+          {mine.map((x) => <option value={x.id}>{x.name} ({UNIT_CLASSES.map((k) => x.units[k]).join('/')})</option>)}
         </select>
         <button class="mini" title="Редактор шаблонов" onClick={() => game.openModal({ kind: 'templates' })}>Шаблоны…</button>
       </div>

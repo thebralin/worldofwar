@@ -5,7 +5,7 @@ import { BUILDINGS, BUILDING_BY_ID, slotsFor } from '../data/buildings';
 import { GENERATIONS, availGen, missingFor } from '../data/units';
 import { RESOURCE_ERA, RESOURCE_RU } from '../data/config';
 import { CITY_LEVELS } from '../data/cities';
-import type { CityFocus, CountryState, Resource, Snapshot } from '../data/types';
+import type { CityFocus, CountryState, Resource, Snapshot, UnitClass } from '../data/types';
 import { FOCUS_ORDER, FOCUS_RU, QUEUE_MAX } from '../sim/governor';
 import { Icon } from './Icons';
 
@@ -221,14 +221,14 @@ function GovernorBox({ game, snap, me }: { game: Game; snap: Snapshot; me: strin
 const NEED_RU: Partial<Record<Resource, string>> = { horses: 'нужны лошади', wood: 'нужно дерево', iron: 'нужно железо', oil: 'нужна нефть' };
 
 /** Почему класс нельзя нанять вовсе (null — можно) */
-export const resourceNeed = (c: CountryState, unit: 'inf' | 'cav' | 'ranged'): string | null => {
+export const resourceNeed = (c: CountryState, unit: UnitClass): string | null => {
   if (availGen(unit, c.gens[unit], c.resources) > 0) return null;
   const r = GENERATIONS[unit][0].needs;
   return r ? NEED_RU[r] ?? `нужно: ${RESOURCE_RU[r]}` : 'нельзя';
 };
 
 /** Подсказка: изучено лучшее поколение, но не хватает ресурса (нанимается старое) */
-export const resourceHint = (c: CountryState, unit: 'inf' | 'cav' | 'ranged'): string | null => {
+export const resourceHint = (c: CountryState, unit: UnitClass): string | null => {
   const m = missingFor(unit, c.gens[unit], c.resources);
   if (!m) return null;
   return `${GENERATIONS[unit][m.gen - 1].name}: ${NEED_RU[m.res] ?? `нужно: ${RESOURCE_RU[m.res]}`}`;

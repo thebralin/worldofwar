@@ -2,7 +2,7 @@
 // Корпус — группа армий с общим приказом. Приказ выполняется автоматически: корпус раз в несколько тиков
 // раздаёт своим свободным армиям обычные приказы движения (те же, что даёт игрок), бои и осады идут как обычно.
 // Работает над состоянием Simulation (как diplomacy.ts / naval.ts), чтобы ядро не разрасталось.
-import { COMBAT, CORPS, MOBILIZE } from '../data/units';
+import { COMBAT, CORPS, MOBILIZE, PER_UNIT, emptyMen, perClass } from '../data/units';
 import { UNIT_CLASSES, type Army, type Corps, type CorpsOrder, type UnitClass } from '../data/types';
 import { totalMen } from './battle';
 import type { Simulation } from './Simulation';
@@ -20,7 +20,7 @@ function sideOf(sim: Simulation, owner: string): Set<string> {
 }
 
 /** Людей в одном отряде класса */
-const PER_UNIT: Record<UnitClass, number> = { inf: 1000, cav: 1000, ranged: 500 };
+// людей в одном отряде ветки — PER_UNIT из data/units
 
 // ---------------- вспомогательное ----------------
 /** Армия существует (на суше или на борту флота) */
@@ -136,7 +136,7 @@ function corpsName(sim: Simulation, owner: string): string {
 
 /** Состав армий в отрядах (для шаблона) */
 function unitsOf(list: Army[]): Record<UnitClass, number> {
-  const u: Record<UnitClass, number> = { inf: 0, cav: 0, ranged: 0 };
+  const u = emptyMen();
   for (const a of list) for (const c of UNIT_CLASSES) u[c] += a.men[c] / PER_UNIT[c];
   return u;
 }
@@ -153,7 +153,7 @@ export function createCorps(sim: Simulation, country: string, ids: number[]): Co
   const k: Corps = {
     id: sim.nextCorpsId++, owner: country, name: corpsName(sim, country), armies: list.map((a) => a.id),
     order: { kind: 'none' }, mobilize: false,
-    template: { inf: Math.round(u.inf), cav: Math.round(u.cav), ranged: Math.round(u.ranged) },
+    template: perClass((c) => Math.round(u[c])),
   };
   sim.corps.set(k.id, k);
   return k;
@@ -672,7 +672,7 @@ function frontOrder(sim: Simulation, k: Corps, armies: Army[], enemy: string, ad
 
 /** Мобилизация: дополнить корпус до шаблона наймом в ближайшем городе (дороже обычного) */
 function mobilize(sim: Simulation, k: Corps) {
-  const have: Record<UnitClass, number> = { inf: 0, cav: 0, ranged: 0 };
+  const have = emptyMen();
   for (const id of k.armies) { const a = sim.armies.get(id); if (a) for (const c of UNIT_CLASSES) have[c] += a.men[c] / PER_UNIT[c]; }
   for (const t of sim.training) if (t.corps === k.id) have[t.unit] += 1;
   const anchor = k.armies.map((id) => sim.armies.get(id)?.province).find((p): p is number => !!p) ?? sim.capitals.get(k.owner)!;

@@ -1,4 +1,5 @@
 // Окно дипломатии: страны, отношения, договоры, предложения.
+import { sumMen } from '../data/units';
 import { ERA_ROMAN } from '../data/tech';
 import type { Game } from '../game/Game';
 import { useStore } from '../game/Store';
@@ -130,7 +131,7 @@ function CountryDetail({ game, snap, me, c, op }: { game: Game; snap: Snapshot; 
   const s = useStore(game.store);
   const st = snap.countries[c];
   const r = relations(snap, me, c);
-  const men = snap.armies.filter((a) => a.owner === c).reduce((t, a) => t + a.men.inf + a.men.cav + a.men.ranged, 0);
+  const men = snap.armies.filter((a) => a.owner === c).reduce((t, a) => t + sumMen(a.men), 0);
   const prev = s.diploPreview?.target === c ? s.diploPreview.previews : null;
   const pv = (a: DiploAction) => prev?.find((x) => x.action === a);
   const allies = snap.treaties.filter((t) => t.kind === 'alliance' && (t.a === c || t.b === c)).map((t) => (t.a === c ? t.b : t.a));

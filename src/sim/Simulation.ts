@@ -1,7 +1,7 @@
 // Ядро симуляции. Чистый TypeScript без DOM — работает в Web Worker,
 // а позже и на хосте сетевой игры. Детерминированное: одинаковые команды → одинаковый результат.
 import { CAL_RATE, ECONOMY, ERA_START_YEAR, GAME_YEAR } from '../data/config';
-import { GENERATIONS, MAX_GEN, MEN_PER_UNIT, MOVE, PURSUIT, SIEGE, availGen, calcUpgradeCost, genStats, recruitOffer, upgradeTargets } from '../data/units';
+import { GENERATIONS, MAX_GEN, MEN_PER_UNIT, MOUNTED, MOVE, NOT_MOUNTED, PER_UNIT, PURSUIT, SIEGE, SIEGE_CLASSES, availGen, calcUpgradeCost, fillClasses, genStats, perClass, recruitOffer, sumMen, upgradeTargets } from '../data/units';
 import { ERA_REQUIRED, MAX_ERA, TECH_BY_ID, TECHS, techCost, techMods, type Mods } from '../data/tech';
 import { BUILDING_BY_ID, RESOURCE_RULES } from '../data/buildings';
 import { RESOURCE_ERA } from '../data/config';
@@ -195,7 +195,7 @@ export class Simulation {
       this.countries.set(c.id, {
         id: c.id, gold: Math.round(150 * startMul), production: Math.round(40 * startMul), science: 0, manpower: 5000,
         income: { gold: 0, production: 0, science: 0, manpower: 0 }, upkeep: 0, provinces: 0, alive: true,
-        era: scenario.era, techs: [], research: null, resources: {}, gens: { inf: 1, cav: 1, ranged: 1 }, threat: 0, traded: [],
+        era: scenario.era, techs: [], research: null, resources: {}, gens: perClass(() => 1), threat: 0, traded: [],
         shipGen: 1, gov: 'none', ruler: null, heir: null, legitimacy: 50, legacy: { military: 0, economy: 0, science: 0 },
         exhaustion: 0, exhaustHigh: 0, mobilized: false,
       });
@@ -476,8 +476,8 @@ export class Simulation {
 
   createArmy(owner: string, province: number, men: Partial<Record<UnitClass, number>>): Army {
     const a: Army = {
-      id: this.nextArmyId++, owner, province, men: { inf: men.inf ?? 0, cav: men.cav ?? 0, ranged: men.ranged ?? 0 },
-      morale: 1, exp: 0, gen: { inf: Math.max(1, this.recruitGen(owner, 'inf')), cav: Math.max(1, this.recruitGen(owner, 'cav')), ranged: Math.max(1, this.recruitGen(owner, 'ranged')) },
+      id: this.nextArmyId++, owner, province, men: fillClasses(men, 0),
+      morale: 1, exp: 0, gen: perClass((c) => Math.max(1, this.recruitGen(owner, c))),
       path: [], progress: 0, stepTicks: 0, inBattle: 0, crossed: false, name: this.armyName(owner),
     };
     this.armies.set(a.id, a);
@@ -538,11 +538,11 @@ export class Simulation {
     if (!a.neighbors.includes(to)) t = t * MOVE.straitMul + MOVE.straitExtra; // переправа через пролив
     else if (this.riverBetween(from, to)) t += MOVE.riverExtra; // переправа через реку
     if (army) {
-      const men = army.men.inf + army.men.cav + army.men.ranged;
+      const men = sumMen(army.men), mounted = sumMen(army.men, MOUNTED);
       const rough = MOVE.roughTerrain.includes(b.terrain);
-      // конница/броня: одна конница быстрее на открытой местности, а в горах и джунглях тормозит армию
-      if (rough && men > 0 && army.men.cav / men >= MOVE.cavRoughShare) t *= MOVE.cavRoughMul;
-      else if (!rough && army.men.inf + army.men.ranged === 0 && army.men.cav > 0) t *= MOVE.cavOnlyMul;
+      // конница/броня (mounted): одна конница быстрее на открытой местности, а в горах и джунглях тормозит армию
+      if (rough && men > 0 && mounted / men >= MOVE.cavRoughShare) t *= MOVE.cavRoughMul;
+      else if (!rough && mounted > 0 && sumMen(army.men, NOT_MOUNTED) === 0) t *= MOVE.cavOnlyMul;
       t /= 1 + this.mods(army.owner).speed;
     }
     return Math.max(MOVE.minTicks, Math.round(t));
@@ -651,7 +651,7 @@ export class Simulation {
       if (n >= cities.levelDef(this, t.province).training) { keep.push(t); continue; } // ждёт очереди
       active.set(t.province, n + 1);
       if (--t.left > 0) { keep.push(t); continue; }
-      const men = t.colonial ? COLONIZE.colonialMen : t.unit === 'ranged' ? 500 : MEN_PER_UNIT;
+      const men = t.colonial ? COLONIZE.colonialMen : PER_UNIT[t.unit];
       // дивизия по шаблону: отряды одного найма собираются в свою армию (sim/templates.ts)
       if (t.div) {
         const d = this.armiesAt(t.province).find((a) => a.owner === t.country && a.div === t.div && !a.inBattle);
@@ -699,11 +699,11 @@ export class Simulation {
   split(country: string, armyId: number, mode: 'half' | UnitClass): Army | null {
     const a = this.armies.get(armyId);
     if (!a || a.owner !== country || a.inBattle) return null;
-    const part: Record<UnitClass, number> = { inf: 0, cav: 0, ranged: 0 };
+    const part = perClass(() => 0);
     if (mode === 'half') {
       for (const k of UNIT_CLASSES) part[k] = Math.floor(a.men[k] / 2 / 100) * 100;
     } else part[mode] = a.men[mode];
-    const moved = part.inf + part.cav + part.ranged;
+    const moved = sumMen(part);
     if (moved <= 0 || moved >= totalMen(a)) return null;
     for (const k of UNIT_CLASSES) a.men[k] -= part[k];
     const b = this.createArmy(country, a.province, part);
@@ -1078,7 +1078,7 @@ export class Simulation {
     if (wMen <= 0 || lMen <= 0) return { pursuit: 0, rout: false };
     const wMor = winners.reduce((s, a) => s + a.morale * totalMen(a), 0) / wMen;
     if (wMor < PURSUIT.minMorale) return { pursuit: 0, rout: false };
-    const cav = winners.reduce((s, a) => s + a.men.cav, 0) / wMen;
+    const cav = winners.reduce((s, a) => { for (const c of MOUNTED) s += a.men[c]; return s; }, 0) / wMen;
     // мало преследователей — мало и урона
     const frac = Math.min(PURSUIT.maxFrac, PURSUIT.base + PURSUIT.perMorale * (wMor - PURSUIT.minMorale) + PURSUIT.cav * cav) * Math.min(1, wMen / lMen);
     let pursuit = 0;
@@ -1136,7 +1136,8 @@ export class Simulation {
       }
       const base = ctrl === null ? colonies.colonizeTicks()
         : SIEGE.baseTicks * (own && this.capitals.get(own) === pid ? SIEGE.capitalMul : 1) * (this.isCity(pid) ? cities.levelDef(this, pid).siege : SIEGE.ruralMul);
-      const ranged = this.armiesAt(pid).filter((x) => x.owner === country).reduce((t, x) => t + x.men.ranged / 500, 0);
+      // отряды осадных веток (катапульты, пушки…) ускоряют осаду
+      const ranged = this.armiesAt(pid).filter((x) => x.owner === country).reduce((t, x) => { for (const c of SIEGE_CLASSES) t += x.men[c] / PER_UNIT[c]; return t; }, 0);
       let walls = 1;
       for (const bid of this.buildings.get(pid) ?? []) walls *= BUILDING_BY_ID.get(bid)?.siege ?? 1;
       s.progress += ((1 + SIEGE.rangedSpeedup * ranged) * (1 + this.mods(country).siegeSpeed)) / (base * SIEGE.terrainMul[p.terrain] * walls);
@@ -1279,15 +1280,18 @@ export class Simulation {
     sim.nextTemplateId = d.nextTemplateId ?? 1; sim.nextDivId = d.nextDivId ?? 1;
     // сохранения до этапа 3: дописываем новые поля
     for (const c of sim.countries.values()) {
-      c.era ??= scenario.era; c.techs ??= []; c.research ??= null; c.resources ??= {}; c.gens ??= { inf: 1, cav: 1, ranged: 1 }; c.threat ??= 0; c.traded ??= [];
+      c.era ??= scenario.era; c.techs ??= []; c.research ??= null; c.resources ??= {}; c.gens = fillClasses(c.gens, 1); c.threat ??= 0; c.traded ??= [];
       rulers.initCountry(c);
       exhaustion.initCountry(c); // сохранения до военной усталости (2026-11-20)
     }
     for (const a of sim.armies.values()) {
-      a.gen ??= { inf: 1, cav: 1, ranged: 1 };
+      // фундамент юнитов (2026-12-07): у армии есть все ветки — новые дописываются нулями
+      a.men = fillClasses(a.men, 0); a.gen = fillClasses(a.gen, 1);
       if (a.lead && !sim.countries.get(a.owner)?.ruler) a.lead = 0; // вождь из старого сохранения больше не командует
     }
     for (const t of sim.training) { t.gen ??= 1; t.exp ??= 0; }
+    for (const t of sim.templates.values()) t.units = fillClasses(t.units, 0);
+    for (const k of sim.corps.values()) k.template = fillClasses(k.template, 0);
     sim.updateWorldEra();
     sim.regionsDirty = true;
     // доход пересчитываем (миграции, кэши), но затем возвращаем сохранённый: во время боя содержание
