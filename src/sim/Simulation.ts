@@ -664,6 +664,7 @@ export class Simulation {
   private runTraining() {
     if (!this.training.length) return;
     const keep: Training[] = [];
+    let dirty = false; // доход пересчитывается один раз за тик, а не на каждый обученный отряд (обкатка: 40% времени тика)
     // размер города ограничивает, сколько отрядов обучается одновременно; остальные ждут очереди
     const active = new Map<number, number>();
     for (const t of this.training) {
@@ -693,7 +694,7 @@ export class Simulation {
           if (tp) { a.template = tp.id; a.name = `${this.armyName(t.country).replace(/ (армия|легион)$/, '')} · ${tp.name}`; }
           this.events.push({ kind: 'recruited', owner: t.country, province: t.province, unit: t.unit });
         }
-        this.recomputeIncome();
+        dirty = true;
         continue;
       }
       // отряд мобилизации идёт в свой корпус: вливается только в армию этого корпуса
@@ -704,7 +705,7 @@ export class Simulation {
         const a = this.createArmy(t.country, t.province, { [t.unit]: men });
         a.gen[t.unit] = t.gen; a.exp = t.exp;
         command.onMobilized(this, t.corps, a);
-        this.recomputeIncome();
+        dirty = true;
         continue;
       }
       if (here) {
@@ -717,9 +718,10 @@ export class Simulation {
         a.gen[t.unit] = t.gen; a.exp = t.exp;
       }
       if (!t.corps) this.events.push({ kind: 'recruited', owner: t.country, province: t.province, unit: t.unit }); // мобилизация — без сообщений
-      this.recomputeIncome();
+      dirty = true;
     }
     this.training = keep;
+    if (dirty) this.recomputeIncome();
   }
 
   /** Разделить армию: пополам или отделить один класс войск */
@@ -1442,6 +1444,7 @@ export class Simulation {
   }
 
   private runConstruction() {
+    let dirty = false;
     for (const [pid, k] of [...this.construction]) {
       const own = this.owners.get(pid);
       if (!own || this.controllers.has(pid)) continue; // стройка стоит, пока город занят
@@ -1458,8 +1461,9 @@ export class Simulation {
       if (at >= 0) list[at] = k.building; else list.push(k.building);
       this.buildings.set(pid, list);
       this.events.push({ kind: 'built', country: own, province: pid, building: k.building });
-      this.recomputeIncome();
+      dirty = true;
     }
+    if (dirty) this.recomputeIncome();
   }
 
   // ---------------- перевооружение ----------------
