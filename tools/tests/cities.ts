@@ -7,7 +7,11 @@ const sim = newSim(['rome', 'gauls']);
 const rome = sim.countries.get('rome')!;
 rome.gold = 50000; rome.production = 50000; rome.manpower = 500000;
 const ok = (name: string, v: boolean) => { console.log(v ? 'OK  ' : 'FAIL', name); if (!v) process.exitCode = 1; };
-const step = (n: number) => { for (let i = 0; i < n; i++) sim.step(); sim.events = []; };
+// тест о городах и колониях, а не о войне: Рим и Галлию не трогают (иначе исход зависит от случайностей мира)
+// (кроме войны Рима с Карфагеном — её объявляет раздел о разграблении)
+const mine = (c: string) => c === 'rome' || c === 'gauls';
+const peace = () => { sim.wars = sim.wars.filter((w) => (!mine(w.a) && !mine(w.b)) || [w.a, w.b].sort().join() === 'carthage,rome'); };
+const step = (n: number) => { for (let i = 0; i < n; i++) { peace(); sim.step(); } sim.events = []; };
 
 // ---- 1. основание города (у Рима почти все провинции — города, берём Галлию) ----
 const gauls = sim.countries.get('gauls')!;

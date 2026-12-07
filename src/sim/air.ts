@@ -306,7 +306,9 @@ export function aiAir(sim: Simulation, cid: string) {
   const mine = [...sim.airWings.values()].filter((w) => w.owner === cid);
   const want = Math.min(8, 1 + Math.floor(c.provinces / 8));
   const have = mine.length + sim.airTraining.filter((t) => t.country === cid).length;
-  if (have < want && c.gold > 260 && c.production > 140) buildAir(sim, cid, sim.rng.pick(fields));
+  if (have < want && c.gold > 260 && c.production > 140 && c.income.gold > airStats(c.airGen).upkeep) buildAir(sim, cid, sim.rng.pick(fields));
+  // долги: распускаем эскадрилью на базе (обкатка 2026-12-08)
+  if (c.gold < 0 && c.income.gold < 0) { const w = mine.find((x) => x.mission === 'idle') ?? mine[0]; if (w) disband(sim, cid, w.id); }
   const enemies = sim.enemiesOf(cid);
   for (const w of mine) {
     if (!enemies.length) { if (w.mission !== 'idle') { w.mission = 'idle'; w.target = null; } continue; }

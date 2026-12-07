@@ -420,7 +420,7 @@ export function aiNaval(sim: Simulation, cid: string) {
     let roll = sim.rng.next() * sum, cls: ShipClass | null = null;
     for (let i = 0; i < SHIP_CLASSES.length; i++) { roll -= w[i]; if (w[i] > 0 && roll < 0) { cls = SHIP_CLASSES[i]; break; } }
     const gen = cls ? availShipGen(c.shipGen, c.resources, cls) : 0;
-    if (cls && gen && c.gold > SHIP_TYPES[cls].gens[gen - 1]!.cost.gold * 4) {
+    if (cls && gen && c.gold > SHIP_TYPES[cls].gens[gen - 1]!.cost.gold * 4 && c.income.gold > SHIP_TYPES[cls].gens[gen - 1]!.upkeep) {
       const cap = sim.capitals.get(cid)!;
       buildShips(sim, cid, coastal.includes(cap) ? cap : coastal[0], 1, cls);
       sim.events = sim.events.filter((e) => !(e.kind === 'cannotRecruit' && e.owner === cid));

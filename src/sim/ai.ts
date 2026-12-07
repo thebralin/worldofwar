@@ -10,7 +10,7 @@ import * as diplo from './diplomacy';
 import { aiNaval } from './naval';
 import { aiAir } from './air';
 import { aiCities } from './cities';
-import { aiSettle, colonizeBlock } from './colonies';
+import { aiSettle, colonizeBlock, colonizeKind, queueSettle } from './colonies';
 import { aiMobilize, setMobilized } from './exhaustion';
 import { aiDeals } from './deals';
 import { sees } from './fog';
@@ -101,11 +101,18 @@ function think(sim: Simulation, cid: string) {
     }
   }
 
+  // ---- долги (обкатка 2026-12-08: ИИ уходил в −5000 золота) ----
+  // содержание съедает доход, а казна в минусе — распускаем самую маленькую армию не в бою
+  if (c.gold < 0 && c.income.gold < 0) {
+    const weakest = mine.filter((a) => !a.inBattle && sim.armies.has(a.id)).sort((x, y) => totalMen(x) - totalMen(y) || x.id - y.id)[0];
+    if (weakest && mine.length > 1) sim.disband(cid, weakest.id);
+  }
+
   // ---- наём ----
-  // армия растёт вместе с экономикой эпохи
+  // армия растёт вместе с экономикой эпохи; новая армия не должна загонять доход в минус
   const desired = Math.max(3000, c.provinces * (atWar ? 900 : 450) * (ECONOMY.eraYield[c.era] ?? 1));
   const queued = sim.training.filter((t) => t.country === cid).length * 1000;
-  if (myMen + queued < desired && c.manpower > 1500) {
+  if (myMen + queued < desired && c.manpower > 1500 && (c.income.gold > 0 || c.gold > 400 * (ECONOMY.eraYield[c.era] ?? 1))) {
     // нанимаем в столице, а если она в осаде — в самой населённой свободной провинции
     let where: number | null = sim.recruitBlock(cid, cap) ? null : cap;
     if (where === null) {
@@ -136,10 +143,11 @@ function think(sim: Simulation, cid: string) {
   const spots = new Set(mine.filter((a) => !a.inBattle && !a.path.length && (!corpsOf(sim, a.id) || a.province === cap)).map((a) => a.province));
   // сливаем, только если провинция прокормит общую армию (снабжение, sim/supply.ts) — иначе огромный стек тает
   for (const p of spots) {
-    const here = sim.armiesAt(p).filter((a) => a.owner === cid && !a.inBattle);
+    // только стоящие: армия, идущая мимо (или на соединение), иначе теряла путь и шла заново (обкатка 2026-12-08)
+    const here = sim.armiesAt(p).filter((a) => a.owner === cid && !a.inBattle && !a.path.length);
     // лимит уже посчитан у армий (sim/supply.ts, раз в 12 тиков); у новой армии — считаем как для своей земли
     const limit = here.find((a) => a.supply !== undefined)?.supply ?? (sim.owners.get(p) === cid ? supplyLimit(sim, cid, p, ZERO_DEPTH) : 0);
-    if (here.reduce((s, a) => s + totalMen(a), 0) <= limit * 1.2) sim.merge(cid, p);
+    if (here.reduce((s, a) => s + totalMen(a), 0) <= limit * 1.2) sim.mergeList(here);
   }
   // слишком большая армия для своей провинции — делится пополам (половины разойдутся по фронту/провинциям)
   for (const a of [...sim.armies.values()]) {
@@ -208,8 +216,13 @@ function think(sim: Simulation, cid: string) {
     if (c.gold > 0 && sim.rng.chance(0.015)) {
       const area = nearby(sim, a.province, 3).filter((p) => sim.controller(p) === null && !sim.prov(p).sea && !colonizeBlock(sim, cid, p));
       if (area.length) sim.orderMove(cid, a.id, sim.rng.pick(area), true);
-    } else if (a.province !== cap && (sim.controller(a.province) === cid || sim.sieges.get(a.province)?.note) && sim.rng.chance(0.02)) {
-      // своя земля или освоение встало (нет денег) — домой
+    } else if (a.province !== cap && sim.sieges.get(a.province)?.country === cid && sim.sieges.get(a.province)?.note) {
+      // освоение встало (нет денег, нужна технология, земля стала «соседней») — сразу домой, а не стоять годами (обкатка 2026-12-08)
+      const kind = colonizeKind(sim, cid, a.province);
+      if (kind === 'expand' || kind === 'colony') queueSettle(sim, cid, [a.province]);
+      sim.orderMove(cid, a.id, cap, true);
+    } else if (a.province !== cap && sim.controller(a.province) === cid && sim.rng.chance(0.02)) {
+      // своя земля — домой
       sim.orderMove(cid, a.id, cap, true);
     }
   }

@@ -1013,7 +1013,7 @@ export class Simulation {
       const next = a.path[0];
       if (!this.canEnter(a.owner, next)) { a.path = []; a.progress = 0; continue; }
       a.progress += 1 / Math.max(1, a.stepTicks);
-      if (a.progress >= 1) {
+      if (a.progress >= 1 - 1e-9) { // 6 × (1/6) = 0,9999… — без допуска переход откладывался на тик (обкатка 2026-12-08)
         a.crossed = !this.prov(a.province).neighbors.includes(next);
         if (this.riverBetween(a.province, next)) a.river = true; else delete a.river;
         a.province = next; a.path.shift(); a.progress = 0;
@@ -1136,24 +1136,31 @@ export class Simulation {
     a.province = opts[0]; a.path = []; a.progress = 0; a.morale = Math.max(a.morale, 0.05);
   }
 
+  /** Нужно ли стране осаждать / осваивать провинцию: враг её контролирует, она наша, но занята, или она ничейная */
+  siegeNeeded(country: string, pid: number): boolean {
+    const ctrl = this.controller(pid), own = this.owners.get(pid) ?? null;
+    // мятежники ничейную землю не осваивают (sim/unrest.ts)
+    return ctrl !== country && (ctrl === null ? country !== REBELS : this.atWar(country, ctrl) || own === country);
+  }
+
   private runSieges() {
     // кто осаждает какую провинцию: первая свободная армия, которой это нужно
     const besiegers = new Map<number, string>();
     for (const a of this.armies.values()) {
       if (a.inBattle || a.path.length || besiegers.has(a.province)) continue;
-      const pid = a.province, ctrl = this.controller(pid), own = this.owners.get(pid) ?? null;
-      // мятежники ничейную землю не осваивают (sim/unrest.ts)
-      const needs = ctrl !== a.owner && (ctrl === null ? a.owner !== REBELS : this.atWar(a.owner, ctrl) || own === a.owner);
-      if (!needs) continue;
+      const pid = a.province;
+      if (!this.siegeNeeded(a.owner, pid)) continue;
       if (this.armiesAt(pid).some((o) => this.atWar(o.owner, a.owner))) continue;
       // кто начал осаду первым, тот её и продолжает: пришедший союзник не забирает чужой прогресс
       const cur = this.sieges.get(pid);
       if (cur && cur.country !== a.owner && this.armiesAt(pid).some((x) => x.owner === cur.country && !x.inBattle && !x.path.length)) continue;
       besiegers.set(pid, a.owner);
     }
-    // осада не сбрасывается, пока армия осаждающего стоит в провинции (например, отбивается от вылазки)
+    // осада не сбрасывается, пока армия осаждающего стоит в провинции (например, отбивается от вылазки) —
+    // но только пока она ему ещё нужна: мир, чужое освоение или захват союзником снимают её (обкатка 2026-12-08)
     for (const [pid, sg] of [...this.sieges]) {
-      if (!besiegers.has(pid) && !this.armiesAt(pid).some((x) => x.owner === sg.country)) this.sieges.delete(pid);
+      if (besiegers.has(pid)) continue;
+      if (!this.armiesAt(pid).some((x) => x.owner === sg.country) || !this.siegeNeeded(sg.country, pid)) this.sieges.delete(pid);
     }
     for (const [pid, country] of besiegers) {
       const ctrl = this.controller(pid), own = this.owners.get(pid) ?? null;
