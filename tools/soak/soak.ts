@@ -48,7 +48,6 @@ const battles: BattleRec[] = [];
 const armyStill = new Map<number, { prov: number; since: number }>();
 const siegeStill = new Map<number, { progress: number; since: number }>();
 const warLen: number[] = [];
-const builtBase = new Map<number, number>();
 
 const worldEraOf = () => sim.worldEra;
 
@@ -66,6 +65,8 @@ function mixOf(ids: number[]): { mix: Record<string, number>; men: number } {
 
 function recordBattles() {
   for (const b of sim.battles.values()) {
+    // страна только что пала (армии удалены) — бой закроется на следующем тике
+    if (!sim.countries.get(b.attackerCountry)?.alive && b.attackerCountry !== 'rebels' || !sim.countries.get(b.defenderCountry)?.alive && b.defenderCountry !== 'rebels') continue;
     if (battleMix.has(b.id)) continue;
     const A = mixOf(b.attackers), D = mixOf(b.defenders);
     const p = sim.prov(b.province);
@@ -118,19 +119,11 @@ function checkInvariants() {
     if (!sim.countries.get(w.owner)?.alive) issue('эскадрилья мёртвой страны', w.owner);
   }
   for (const [pid, o] of sim.owners) if (o !== 'rebels' && !sim.countries.has(o)) issue('провинция у неизвестной страны', `${pid} ${o}`);
-  // постройки сверх мест: город мог уменьшиться (постройки остаются) — ошибка только если построили НОВОЕ сверх мест
-  for (const [pid, list] of sim.buildings) {
-    if (!sim.isCity(pid) || !sim.owners.get(pid)) continue;
-    const base = list.filter((b) => !BUILDING_BY_ID.get(b)?.upgradeOf).length;
-    const prev = builtBase.get(pid) ?? 0;
-    if (base > prev && base > sim.slots(pid)) issue('построено сверх мест', `${sim.prov(pid).name}: ${list.join(',')} при ${sim.slots(pid)} местах`);
-    builtBase.set(pid, base);
-  }
   for (const w of sim.wars) if (!sim.countries.get(w.a)?.alive && w.a !== 'rebels' || !sim.countries.get(w.b)?.alive && w.b !== 'rebels') issue('война с мёртвой страной', `${w.a}-${w.b}`);
   // застревание: армия с путём не сдвинулась за 2 года; осада без прогресса 2 года
   for (const a of sim.armies.values()) {
     const s = armyStill.get(a.id);
-    if (!s || s.prov !== a.province || !a.path.length) armyStill.set(a.id, { prov: a.province, since: sim.tick });
+    if (!s || s.prov !== a.province || !a.path.length || a.inBattle) armyStill.set(a.id, { prov: a.province, since: sim.tick });
     else if (sim.tick - s.since > 96 && !a.inBattle) { issue('армия с маршрутом стоит 2+ года', `${a.owner} ${a.name} в ${sim.prov(a.province).name}, путь ${a.path.length}`); s.since = sim.tick; }
   }
   for (const id of armyStill.keys()) if (!sim.armies.has(id)) armyStill.delete(id);
@@ -216,6 +209,11 @@ outer: for (let y = 0; y < years; y++) {
       (eventsByEra[er] ??= {})[e.kind] = (eventsByEra[er][e.kind] ?? 0) + 1;
       if (e.kind === 'eraUp' && firstEra[e.era] === undefined) firstEra[e.era] = y;
       if (e.kind === 'eliminated') eliminated.push({ year: y, country: e.country, by: e.by });
+      // постройка встала сверх мест города (проверка в тот же тик — места могли уменьшиться позже: переезд столицы, упадок)
+      if (e.kind === 'built' && !BUILDING_BY_ID.get(e.building)?.upgradeOf) {
+        const list = sim.buildings.get(e.province) ?? [];
+        if (list.length > sim.slots(e.province)) issue('построено сверх мест', `${sim.prov(e.province).name}: ${list.join(',')} при ${sim.slots(e.province)} местах`);
+      }
       if (e.kind === 'battle') {
         for (const [id, rec] of battleMix) {
           if (sim.battles.has(id) || rec.province !== e.province) continue;

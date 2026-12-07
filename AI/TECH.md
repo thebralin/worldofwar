@@ -259,3 +259,10 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - `sim/naval.ts`: `capacity` (только транспорты), `fleetShips`, `warships`, `onlySubs`, `mergeFleets`, `blockades(sim, owner, fs)` (правило блокады), бой — `mixOf`/`strength`/`hit` с контрами (`NAVAL.antiSub`, `subVsTransport`, `subHunted`). Туман: `fog.ts` прячет флоты из одних подлодок (`subsSpotted`).
 - Тест — `tools/tests/ships.ts`.
 
+
+## Обкатка ботами (2026-12-08)
+- `tools/soak/`: `soak.ts` — одна партия ботов со статистикой и проверками целостности (сохраняет партию при первой проблеме), `batch.mjs` — очередь партий (не больше N одновременно, `nice`), `report.ts` — сводный отчёт, `freeze.sh` — снимок кода для раунда, `inspect.ts`/`detdiff.ts` — разбор сохранений, `duels.ts` — дуэли веток равной цены, `wardiag.ts` — почему ИИ не воюет, `prof.ts` — время тика. Подробно и итоги — `AI/SOAK_REPORT.md`.
+- Пример: `sh tools/soak/freeze.sh /tmp/code && node /tmp/code/tools/soak/batch.mjs out/r1 3 264bc:450:1:6 1100:350:1:6 1914:150:1:6`, затем `npx tsx tools/soak/report.ts out/r1 out/r1/report.md`.
+- ИИ-десанты — `sim/landingAI.ts` (`aiLanding` раз в 12 тиков из `runAI`, порт сбора передаётся в `aiNaval`, чтобы флот с транспортами ждал армию). Своего состояния в сохранении нет. Тест — `npm run test:ailanding`.
+- Пакты ИИ↔ИИ истекают через `AI_PACT_YEARS` (25) лет (`ai.ts`, `yearlyDiplomacy`).
+- Доход в `runTraining`/`runConstruction` пересчитывается один раз за тик (флаг `dirty`).

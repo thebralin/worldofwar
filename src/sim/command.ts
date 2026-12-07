@@ -261,6 +261,18 @@ export function commandStep(sim: Simulation) {
 function joinArmies(sim: Simulation) {
   for (const a of [...sim.armies.values()]) {
     if (!a.joinTo || !sim.armies.has(a.id)) continue;
+    // цель сама идёт на соединение — идём сразу к концу цепочки; по кругу (A→B→A) — меньший id стоит и ждёт.
+    // Обкатка 2026-12-08: армии менялись местами каждые 3 тика и годами не сливались
+    const seen = new Set<number>([a.id]);
+    let root = sim.armies.get(a.joinTo);
+    while (root?.joinTo && !seen.has(root.id)) { seen.add(root.id); root = sim.armies.get(root.joinTo); }
+    if (root && seen.has(root.id)) {
+      const stay = sim.armies.get(Math.min(...seen))!;
+      stay.joinTo = undefined;
+      if (stay === a) continue;
+      root = stay;
+    }
+    if (root && root.owner === a.owner && root.id !== a.id) a.joinTo = root.id;
     const t = sim.armies.get(a.joinTo);
     if (!t || t.owner !== a.owner || t.id === a.id) { a.joinTo = undefined; continue; }
     if (a.inBattle || t.inBattle || a.path.length) continue;
