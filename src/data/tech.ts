@@ -1,6 +1,7 @@
 // Дерево технологий (GDD §5): шесть эпох, 4 ветки, по 9–15 технологий на эпоху.
 // Переход в следующую эпоху — после ERA_REQUIRED изученных технологий текущей.
-import type { UnitClass } from './types';
+import { UNIT_CLASSES, type UnitClass } from './types';
+import { BRANCHES as UNIT_BRANCHES, perClass } from './units';
 
 export type Branch = 'military' | 'economy' | 'society' | 'state';
 export const BRANCH_RU: Record<Branch, string> = { military: 'Военное дело', economy: 'Экономика', society: 'Общество', state: 'Государство' };
@@ -46,6 +47,8 @@ export interface TechDef {
   building?: string;
   /** поднимает поколение класса войск */
   unitGen?: { cls: UnitClass; gen: number };
+  /** ещё ветки, которые поднимает технология (фаза 3: противодействие, лучники, горные войска) */
+  alsoGen?: { cls: UnitClass; gen: number; ifOpen?: boolean }[];
   /** поднимает поколение флота */
   shipGen?: number;
   /** открывает возможность (дипломатия, правитель — следующие этапы) */
@@ -80,7 +83,7 @@ export const TECHS: TechDef[] = [
 
   // ---------- Эпоха II: Средневековье ----------
   { id: 'galleys', era: 2, branch: 'military', name: 'Корабельное дело', desc: 'Флот II — Галеры', cost: 1380, shipGen: 2 },
-  { id: 'plate', era: 2, branch: 'military', name: 'Латы', desc: 'Пехота II поколения — Латники (нужно железо, без него — Легионеры)', cost: 1320, unitGen: { cls: 'inf', gen: 2 } },
+  { id: 'plate', era: 2, branch: 'military', name: 'Латы', desc: 'Пехота II поколения — Латники (нужно железо, без него — Легионеры); Пикинёры; Арбалетчики (нужно дерево)', cost: 1320, unitGen: { cls: 'inf', gen: 2 }, alsoGen: [{ cls: 'pike', gen: 2 }, { cls: 'archer', gen: 2 }] },
   { id: 'chivalry', era: 2, branch: 'military', name: 'Рыцарство', desc: 'Конница II поколения — Рыцари (нужны лошади)', cost: 1560, req: ['plate'], unitGen: { cls: 'cav', gen: 2 } },
   { id: 'trebuchet', era: 2, branch: 'military', name: 'Требушет', desc: 'Дальний удар II поколения — Требушеты (нужно дерево), осада +20%', cost: 1440, unitGen: { cls: 'ranged', gen: 2 }, mods: { siegeSpeed: 0.2 } },
   { id: 'guilds', era: 2, branch: 'economy', name: 'Гильдии', desc: '+20% производства, +1 провинция осваивается одновременно', cost: 1320, mods: { production: 0.2 } },
@@ -91,7 +94,7 @@ export const TECHS: TechDef[] = [
   { id: 'heredity', era: 2, branch: 'state', name: 'Наследственная власть', desc: 'Наследственная монархия: наследник, воспитание, династия', cost: 1560, req: ['feudalism'], feature: 'ruler' },
 
   // ---------- Эпоха III: Порох ----------
-  { id: 'gunpowder', era: 3, branch: 'military', name: 'Порох', desc: 'Пехота III — Мушкетёры: железо больше не нужно', cost: 3400, unitGen: { cls: 'inf', gen: 3 } },
+  { id: 'gunpowder', era: 3, branch: 'military', name: 'Порох', desc: 'Пехота III — Мушкетёры: железо больше не нужно; Терции. Лучники устаревают — перевооружение переводит их в пехоту', cost: 3400, unitGen: { cls: 'inf', gen: 3 }, alsoGen: [{ cls: 'pike', gen: 3 }] },
   { id: 'cannons', era: 3, branch: 'military', name: 'Литьё пушек', desc: 'Дальний удар III — Пушки (нужно железо), осада +30%', cost: 3600, req: ['gunpowder'], unitGen: { cls: 'ranged', gen: 3 }, mods: { siegeSpeed: 0.3 } },
   { id: 'cuirassiers', era: 3, branch: 'military', name: 'Кирасиры', desc: 'Конница III — Кирасиры', cost: 3600, req: ['gunpowder'], unitGen: { cls: 'cav', gen: 3 } },
   { id: 'bastions', era: 3, branch: 'military', name: 'Бастионы', desc: '+10% обороны, Стены → Крепость', cost: 3400, mods: { defense: 0.1 }, building: 'fortress' },
@@ -106,7 +109,8 @@ export const TECHS: TechDef[] = [
   { id: 'galleons', era: 3, branch: 'military', name: 'Галеоны', desc: 'Флот III — Галеоны (нужно дерево)', cost: 3500, shipGen: 3 },
 
   // ---------- Эпоха IV: Индустриальная ----------
-  { id: 'rifles', era: 4, branch: 'military', name: 'Нарезное оружие', desc: 'Пехота IV — Стрелки', cost: 7600, unitGen: { cls: 'inf', gen: 4 } },
+  { id: 'rifles', era: 4, branch: 'military', name: 'Нарезное оружие', desc: 'Пехота IV — Стрелки; Пулемётные команды против конницы', cost: 7600, unitGen: { cls: 'inf', gen: 4 }, alsoGen: [{ cls: 'pike', gen: 4 }] },
+  { id: 'mountain_troops', era: 4, branch: 'military', name: 'Горные войска', desc: 'Горные стрелки: сильнее в холмах и горах, не вязнут там на марше', cost: 7600, req: ['rifles'], unitGen: { cls: 'mountain', gen: 1 } },
   { id: 'carbines', era: 4, branch: 'military', name: 'Кавалерийские карабины', desc: 'Конница IV — Драгуны', cost: 7800, req: ['rifles'], unitGen: { cls: 'cav', gen: 4 } },
   { id: 'rifled_artillery', era: 4, branch: 'military', name: 'Нарезная артиллерия', desc: 'Дальний удар IV — Артиллерия, осада +30%', cost: 8000, req: ['rifles'], unitGen: { cls: 'ranged', gen: 4 }, mods: { siegeSpeed: 0.3 } },
   { id: 'railways', era: 4, branch: 'military', name: 'Железные дороги', desc: 'Армии на 25% быстрее', cost: 7800, mods: { speed: 0.25 } },
@@ -121,7 +125,7 @@ export const TECHS: TechDef[] = [
   { id: 'constitution', era: 4, branch: 'state', name: 'Конституция', desc: 'Можно сменить форму правления: республика или диктатура', cost: 7600, req: ['nationalism'], feature: 'constitution' },
 
   // ---------- Эпоха V: Мировые войны ----------
-  { id: 'machineguns', era: 5, branch: 'military', name: 'Пулемёты', desc: 'Пехота V — Пехота, +10% защиты пехоты', cost: 16000, unitGen: { cls: 'inf', gen: 5 }, mods: { infDefense: 0.1 } },
+  { id: 'machineguns', era: 5, branch: 'military', name: 'Пулемёты', desc: 'Пехота V — Пехота, +10% защиты пехоты; Противотанковые пушки (нужно железо); Горные егеря (если изучены горные войска)', cost: 16000, unitGen: { cls: 'inf', gen: 5 }, alsoGen: [{ cls: 'pike', gen: 5 }, { cls: 'mountain', gen: 2, ifOpen: true }], mods: { infDefense: 0.1 } },
   { id: 'tanks', era: 5, branch: 'military', name: 'Танки', desc: 'Броня V — Танки (нужна нефть, без неё — Драгуны)', cost: 17000, req: ['machineguns'], unitGen: { cls: 'cav', gen: 5 } },
   { id: 'aviation', era: 5, branch: 'military', name: 'Авиация', desc: 'Дальний удар V — Авиация (нужна нефть, без неё — Артиллерия)', cost: 17000, unitGen: { cls: 'ranged', gen: 5 } },
   { id: 'trenches', era: 5, branch: 'military', name: 'Окопная война', desc: '+15% обороны, Крепость → Укрепрайон', cost: 16000, mods: { defense: 0.15 }, building: 'fortline' },
@@ -135,7 +139,7 @@ export const TECHS: TechDef[] = [
   { id: 'dreadnoughts', era: 5, branch: 'military', name: 'Линкоры', desc: 'Флот V — Линкоры (нужна нефть)', cost: 16500, shipGen: 5 },
 
   // ---------- Эпоха VI: Современность ----------
-  { id: 'mechanized', era: 6, branch: 'military', name: 'Механизированные войска', desc: 'Пехота VI — Мотопехота (нужна нефть, без неё — Пехота)', cost: 33000, unitGen: { cls: 'inf', gen: 6 } },
+  { id: 'mechanized', era: 6, branch: 'military', name: 'Механизированные войска', desc: 'Пехота VI — Мотопехота (нужна нефть, без неё — Пехота); ПТРК; Горный спецназ (если изучены горные войска)', cost: 33000, unitGen: { cls: 'inf', gen: 6 }, alsoGen: [{ cls: 'pike', gen: 6 }, { cls: 'mountain', gen: 3, ifOpen: true }] },
   { id: 'composite', era: 6, branch: 'military', name: 'Композитная броня', desc: 'Броня VI — Основные танки (нужна нефть)', cost: 35000, req: ['mechanized'], unitGen: { cls: 'cav', gen: 6 } },
   { id: 'missiles', era: 6, branch: 'military', name: 'Ракеты и дроны', desc: 'Дальний удар VI — Ракеты и дроны (нужна нефть)', cost: 35000, unitGen: { cls: 'ranged', gen: 6 } },
   { id: 'satellites', era: 6, branch: 'military', name: 'Спутниковая разведка', desc: '+10% атаки всех войск', cost: 34000, req: ['missiles'], mods: { infAttack: 0.1, cavAttack: 0.1, rangedAttack: 0.1 } },
@@ -161,4 +165,20 @@ export function techMods(techs: string[]): Mods {
     if (t?.mods) for (const [k, v] of Object.entries(t.mods)) m[k as keyof Mods] += v as number;
   }
   return m;
+}
+
+/**
+ * Поколения веток страны по изученным технологиям (фаза 3): стартовые + unitGen/alsoGen.
+ * ifOpen — только если ветка уже открыта другой технологией (горные егеря — после «Горных войск»).
+ */
+export function gensFromTechs(techs: readonly string[]): Record<UnitClass, number> {
+  const gens = perClass((c) => UNIT_BRANCHES[c].startGen);
+  const known = techs.map((id) => TECH_BY_ID.get(id)).filter((t): t is TechDef => !!t);
+  for (const t of known) {
+    if (t.unitGen) gens[t.unitGen.cls] = Math.max(gens[t.unitGen.cls], t.unitGen.gen);
+    for (const x of t.alsoGen ?? []) if (!x.ifOpen) gens[x.cls] = Math.max(gens[x.cls], x.gen);
+  }
+  for (const t of known) for (const x of t.alsoGen ?? []) if (x.ifOpen && gens[x.cls] >= 1) gens[x.cls] = Math.max(gens[x.cls], x.gen);
+  for (const c of UNIT_CLASSES) gens[c] = Math.min(gens[c], UNIT_BRANCHES[c].gens.length);
+  return gens;
 }

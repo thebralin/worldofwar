@@ -1,8 +1,8 @@
 // Ядро симуляции. Чистый TypeScript без DOM — работает в Web Worker,
 // а позже и на хосте сетевой игры. Детерминированное: одинаковые команды → одинаковый результат.
 import { CAL_RATE, ECONOMY, ERA_START_YEAR, GAME_YEAR } from '../data/config';
-import { GENERATIONS, MAX_GEN, MEN_PER_UNIT, MOUNTED, MOVE, NOT_MOUNTED, PER_UNIT, PURSUIT, SIEGE, SIEGE_CLASSES, availGen, calcUpgradeCost, fillClasses, genStats, perClass, recruitOffer, sumMen, upgradeTargets } from '../data/units';
-import { ERA_REQUIRED, MAX_ERA, TECH_BY_ID, TECHS, techCost, techMods, type Mods } from '../data/tech';
+import { BRANCHES, GENERATIONS, MEN_PER_UNIT, MOUNTAIN, MOUNTED, MOVE, NOT_MOUNTED, PER_UNIT, PURSUIT, SIEGE, SIEGE_CLASSES, availGen, branchBlock, branchRetired, calcUpgradeCost, fillClasses, genStats, perClass, recruitOffer, sumMen, upgradeTargets } from '../data/units';
+import { ERA_REQUIRED, MAX_ERA, TECH_BY_ID, TECHS, gensFromTechs, techCost, techMods, type Mods } from '../data/tech';
 import { BUILDING_BY_ID, RESOURCE_RULES } from '../data/buildings';
 import { RESOURCE_ERA } from '../data/config';
 import {
@@ -195,7 +195,7 @@ export class Simulation {
       this.countries.set(c.id, {
         id: c.id, gold: Math.round(150 * startMul), production: Math.round(40 * startMul), science: 0, manpower: 5000,
         income: { gold: 0, production: 0, science: 0, manpower: 0 }, upkeep: 0, provinces: 0, alive: true,
-        era: scenario.era, techs: [], research: null, resources: {}, gens: perClass(() => 1), threat: 0, traded: [],
+        era: scenario.era, techs: [], research: null, resources: {}, gens: gensFromTechs([]), threat: 0, traded: [],
         shipGen: 1, gov: 'none', ruler: null, heir: null, legitimacy: 50, legacy: { military: 0, economy: 0, science: 0 },
         exhaustion: 0, exhaustHigh: 0, mobilized: false,
       });
@@ -237,7 +237,7 @@ export class Simulation {
   /** Эффекты изученной технологии, кроме модификаторов (те считаются из списка techs) */
   private applyTechEffects(c: CountryState, id: string) {
     const t = TECH_BY_ID.get(id)!;
-    if (t.unitGen) c.gens[t.unitGen.cls] = Math.min(MAX_GEN, Math.max(c.gens[t.unitGen.cls], t.unitGen.gen));
+    if (t.unitGen || t.alsoGen) c.gens = gensFromTechs(c.techs); // поколения веток — по всем изученным технологиям
     if (t.shipGen) c.shipGen = Math.max(c.shipGen, t.shipGen);
   }
 
@@ -540,6 +540,11 @@ export class Simulation {
     if (army) {
       const men = sumMen(army.men), mounted = sumMen(army.men, MOUNTED);
       const rough = MOVE.roughTerrain.includes(b.terrain);
+      // горные войска: в холмах, горах и джунглях идут почти как по равнине
+      if (men > 0 && MOUNTAIN.length && sumMen(army.men, MOUNTAIN) / men >= MOVE.mountainShare) {
+        const mul = MOVE.terrainMul[b.terrain];
+        if (mul > MOVE.mountainMaxMul) t *= MOVE.mountainMaxMul / mul;
+      }
       // конница/броня (mounted): одна конница быстрее на открытой местности, а в горах и джунглях тормозит армию
       if (rough && men > 0 && mounted / men >= MOVE.cavRoughShare) t *= MOVE.cavRoughMul;
       else if (!rough && mounted > 0 && sumMen(army.men, NOT_MOUNTED) === 0) t *= MOVE.cavOnlyMul;
@@ -622,10 +627,13 @@ export class Simulation {
 
   /** Чего не хватает для найма класса (null — можно нанять хотя бы старое поколение) */
   unitResourceNeed(country: string, unit: UnitClass): string | null {
+    const c = this.countries.get(country);
+    const block = c ? branchBlock(unit, c.gens) : null;
+    if (block) return block;
     if (this.recruitGen(country, unit) > 0) return null;
     const need = GENERATIONS[unit][0].needs;
     return need === 'horses' ? 'для конницы нужны лошади — займите провинцию с лошадьми или договоритесь о торговле'
-      : need === 'wood' ? 'для дальнего удара нужно дерево — займите провинцию с лесом или договоритесь о торговле' : 'не хватает ресурсов';
+      : need === 'wood' ? 'нужно дерево — займите провинцию с лесом или договоритесь о торговле' : 'не хватает ресурсов';
   }
 
   unitCost(country: string, unit: UnitClass) {
@@ -1280,7 +1288,7 @@ export class Simulation {
     sim.nextTemplateId = d.nextTemplateId ?? 1; sim.nextDivId = d.nextDivId ?? 1;
     // сохранения до этапа 3: дописываем новые поля
     for (const c of sim.countries.values()) {
-      c.era ??= scenario.era; c.techs ??= []; c.research ??= null; c.resources ??= {}; c.gens = fillClasses(c.gens, 1); c.threat ??= 0; c.traded ??= [];
+      c.era ??= scenario.era; c.techs ??= []; c.research ??= null; c.resources ??= {}; c.gens = { ...gensFromTechs(c.techs), ...c.gens }; // новые ветки (фаза 3) — по изученным технологиям c.threat ??= 0; c.traded ??= [];
       rulers.initCountry(c);
       exhaustion.initCountry(c); // сохранения до военной усталости (2026-11-20)
     }
@@ -1424,7 +1432,18 @@ export class Simulation {
     const cost = this.upgradeCost(country, armyId)!;
     const c = this.countries.get(country)!;
     c.gold -= cost.gold; c.production -= cost.production;
-    for (const k of UNIT_CLASSES) if (a.men[k] > 0) a.gen[k] = Math.max(a.gen[k], this.recruitGen(country, k));
+    for (const k of UNIT_CLASSES) {
+      if (a.men[k] <= 0) continue;
+      // ветка ушла в другую (лучники → пехота): люди переходят туда новым поколением
+      const m = BRANCHES[k].mergeInto;
+      if (m && branchRetired(k, c.gens)) {
+        const to = m.cls, g = Math.max(1, this.recruitGen(country, to)), men = a.men[k];
+        a.gen[to] = a.men[to] + men > 0 ? Math.max(a.gen[to], g) : g;
+        a.men[to] += men; a.men[k] = 0;
+        continue;
+      }
+      a.gen[k] = Math.max(a.gen[k], this.recruitGen(country, k));
+    }
     a.exp *= 0.6;
     this.events.push({ kind: 'upgraded', country, army: armyId });
     this.recomputeIncome();

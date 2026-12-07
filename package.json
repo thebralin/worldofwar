@@ -23,7 +23,8 @@
     "test:fog": "tsx tools/tests/fog.ts",
     "test:frontdraw": "tsx tools/tests/frontdraw.ts",
     "test:fixes5": "tsx tools/tests/fixes5.ts",
-    "test:fixes7": "tsx tools/tests/fixes7.ts"
+    "test:fixes7": "tsx tools/tests/fixes7.ts",
+    "test:units": "tsx tools/tests/units.ts"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

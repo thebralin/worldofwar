@@ -14,11 +14,13 @@ export interface UnitGen {
 }
 
 /**
- * Особенности ветки или поколения (решение 2026-12-07, фундамент юнитов). Вместо проверок «это конница?» по коду.
+ * Особенности ветки (решение 2026-12-07, фундамент юнитов). Вместо проверок «это конница?» по коду.
  * mounted — бонус на открытой местности, фланг, быстрый марш без пехоты, вязнет в горах/джунглях, преследует;
- * siege — ускоряет осаду.
+ * siege — ускоряет осаду;
+ * antiMounted — контрит конницу и броню: атака растёт с долей подвижных войск врага, а их натиск слабеет (COMBAT.anti*);
+ * mountain — сильнее в холмах и горах и не вязнет там на марше (COMBAT.mountain*, MOVE.mountain*).
  */
-export type UnitTrait = 'mounted' | 'siege';
+export type UnitTrait = 'mounted' | 'siege' | 'antiMounted' | 'mountain';
 
 /** Ветка войск = линия апгрейда: поколения — типы юнитов по эпохам (Легионеры → … → Мотопехота) */
 export interface BranchDef {
@@ -40,6 +42,14 @@ export interface BranchDef {
   defMod?: 'infDefense';
   traits: UnitTrait[];
   gens: UnitGen[];
+  /** поколение в начале игры: 1, а 0 — ветка закрыта до технологии (горные войска) */
+  startGen: number;
+  /** ветка уходит в другую (лучники → пехота, когда у страны пехота поколения atGen): нанимать нельзя, перевооружение переводит людей туда */
+  mergeInto?: { cls: UnitClass; atGen: number };
+  /** доля в найме ИИ по эпохам (индекс = эпоха 1..6), относительные веса */
+  ai: number[];
+  /** одна строка для игрока: в чём смысл ветки */
+  hint: string;
 }
 
 const g = (name: string, attack: number, defense: number, gold: number, production: number, upkeep: number, trainTicks: number, needs?: Resource, manpower = 1000): UnitGen =>
@@ -49,7 +59,8 @@ const g = (name: string, attack: number, defense: number, gold: number, producti
 export const BRANCHES: Record<UnitClass, BranchDef> = {
   inf: {
     id: 'inf', name: 'пехота', short: 'Пехота', abbr: 'пех', icon: 'shield', line: 'front', menPerUnit: 1000,
-    atkMod: 'infAttack', defMod: 'infDefense', traits: [],
+    atkMod: 'infAttack', defMod: 'infDefense', traits: [], startGen: 1, ai: [0, 0.45, 0.45, 0.55, 0.55, 0.55, 0.55],
+    hint: 'Основа армии: дёшево, крепкая защита, держит линию.',
     gens: [
       g('Легионеры', 1.0, 1.2, 20, 10, 3, 12),
       g('Латники', 1.4, 1.7, 35, 20, 4.5, 16, 'iron'),
@@ -61,7 +72,8 @@ export const BRANCHES: Record<UnitClass, BranchDef> = {
   },
   cav: {
     id: 'cav', name: 'кавалерия/броня', short: 'Конница', abbr: 'кон', icon: 'horse', line: 'front', menPerUnit: 1000,
-    atkMod: 'cavAttack', traits: ['mounted'],
+    atkMod: 'cavAttack', traits: ['mounted'], startGen: 1, ai: [0, 0.22, 0.22, 0.22, 0.2, 0.2, 0.2],
+    hint: 'Удар и манёвр: сильна на равнине, заходит с фланга, добивает бегущих. Боится копий и ПТ, вязнет в горах.',
     gens: [
       g('Конница', 1.6, 0.8, 40, 15, 6, 18, 'horses'),
       g('Рыцари', 2.3, 1.2, 70, 30, 9, 24, 'horses'),
@@ -73,7 +85,8 @@ export const BRANCHES: Record<UnitClass, BranchDef> = {
   },
   ranged: {
     id: 'ranged', name: 'дальний удар', short: 'Дал. удар', abbr: 'дал', icon: 'cat', line: 'support', menPerUnit: 500,
-    atkMod: 'rangedAttack', traits: ['siege'],
+    atkMod: 'rangedAttack', traits: ['siege'], startGen: 1, ai: [0, 0.08, 0.1, 0.13, 0.13, 0.13, 0.13],
+    hint: 'Вторая линия: бьёт из-за пехоты, несёт половину потерь, ускоряет осаду городов.',
     gens: [
       g('Катапульты', 1.3, 0.5, 30, 25, 4, 24, 'wood', 500),
       g('Требушеты', 1.9, 0.6, 50, 45, 6, 30, 'wood', 500),
@@ -81,6 +94,38 @@ export const BRANCHES: Record<UnitClass, BranchDef> = {
       g('Артиллерия', 3.5, 1.1, 85, 80, 9, 30, 'iron', 500),
       g('Авиация', 4.8, 1.4, 140, 130, 15, 36, 'oil', 500),
       g('Ракеты и дроны', 6.3, 1.8, 190, 180, 20, 36, 'oil', 500),
+    ],
+  },
+  pike: {
+    id: 'pike', name: 'противодействие', short: 'Копья/ПТ', abbr: 'коп', icon: 'spear', line: 'front', menPerUnit: 1000,
+    atkMod: 'infAttack', defMod: 'infDefense', traits: ['antiMounted'], startGen: 1, ai: [0, 0.15, 0.15, 0.1, 0.12, 0.12, 0.12],
+    hint: 'Против конницы, а позже танков: чем больше у врага подвижных войск, тем сильнее; натиск конницы о них ломается. Против пехоты слабее пехоты.',
+    gens: [
+      g('Копейщики', 0.8, 1.3, 16, 8, 2.5, 12),
+      g('Пикинёры', 1.1, 1.8, 28, 16, 3.5, 14),
+      g('Терции', 1.5, 2.3, 38, 26, 5, 16),
+      g('Пулемётные команды', 2.0, 3.0, 55, 40, 7, 18),
+      g('Противотанковые пушки', 2.5, 3.5, 75, 65, 9, 18, 'iron'),
+      g('ПТРК', 3.3, 4.5, 100, 90, 12, 20),
+    ],
+  },
+  archer: {
+    id: 'archer', name: 'лучники', short: 'Лучники', abbr: 'луч', icon: 'bow', line: 'support', menPerUnit: 1000,
+    atkMod: 'rangedAttack', traits: [], startGen: 1, mergeInto: { cls: 'inf', atGen: 3 }, ai: [0, 0.1, 0.08, 0, 0, 0, 0],
+    hint: 'Вторая линия древности и средневековья: дешевле катапульт, но не помогают в осаде. С порохом (пехота III) уходят — перевооружение переводит их в пехоту.',
+    gens: [
+      g('Лучники', 1.1, 0.7, 16, 8, 2.5, 12),
+      g('Арбалетчики', 1.55, 1.0, 28, 18, 3.5, 14, 'wood'),
+    ],
+  },
+  mountain: {
+    id: 'mountain', name: 'горные войска', short: 'Горные', abbr: 'гор', icon: 'peak', line: 'front', menPerUnit: 1000,
+    atkMod: 'infAttack', defMod: 'infDefense', traits: ['mountain'], startGen: 0, ai: [0, 0, 0, 0, 0.04, 0.05, 0.05],
+    hint: 'Особая пехота (технология «Горные войска»): сильнее в холмах и горах и не вязнет там на марше. Дороже обычной пехоты.',
+    gens: [
+      g('Горные стрелки', 2.5, 3.1, 80, 60, 10, 20),
+      g('Горные егеря', 3.3, 4.0, 100, 80, 12, 20),
+      g('Горный спецназ', 4.3, 5.2, 140, 110, 15, 22),
     ],
   },
 };
@@ -102,6 +147,8 @@ export const hasTrait = (c: UnitClass, t: UnitTrait) => BRANCHES[c].traits.inclu
 /** Ветки с особенностью / линией — заранее, чтобы не фильтровать в горячем коде */
 export const MOUNTED: UnitClass[] = UNIT_CLASSES.filter((c) => hasTrait(c, 'mounted'));
 export const NOT_MOUNTED: UnitClass[] = UNIT_CLASSES.filter((c) => !hasTrait(c, 'mounted'));
+export const ANTI_MOUNTED: UnitClass[] = UNIT_CLASSES.filter((c) => hasTrait(c, 'antiMounted'));
+export const MOUNTAIN: UnitClass[] = UNIT_CLASSES.filter((c) => hasTrait(c, 'mountain'));
 export const SIEGE_CLASSES: UnitClass[] = UNIT_CLASSES.filter((c) => hasTrait(c, 'siege'));
 export const FRONT: UnitClass[] = UNIT_CLASSES.filter((c) => BRANCHES[c].line === 'front');
 export const SUPPORT: UnitClass[] = UNIT_CLASSES.filter((c) => BRANCHES[c].line === 'support');
@@ -141,8 +188,31 @@ export function availGen(cls: UnitClass, gen: number, resources: Partial<Record<
 /** Чего не хватает до изученного поколения (null — всего хватает) */
 export function missingFor(cls: UnitClass, gen: number, resources: Partial<Record<string, number>>): { gen: number; res: Resource } | null {
   const top = Math.min(gen, GENERATIONS[cls].length);
+  if (top < 1) return null;
   const need = GENERATIONS[cls][top - 1].needs;
   if (need && !((resources[need] ?? 0) > 0)) return { gen: top, res: need };
+  return null;
+}
+
+/** Ветка ушла в другую (лучники → пехота с порохом): нанимать нельзя */
+export function branchRetired(cls: UnitClass, gens: Record<UnitClass, number>): boolean {
+  const m = BRANCHES[cls].mergeInto;
+  return !!m && (gens[m.cls] ?? 0) >= m.atGen;
+}
+/** Состав (в отрядах) с устаревшими ветками, перенесёнными в их преемников (шаблон с лучниками → пехота) */
+export function foldRetired(r: Record<UnitClass, number>, gens: Record<UnitClass, number>): Record<UnitClass, number> {
+  const out = { ...r };
+  for (const c of UNIT_CLASSES) {
+    const m = BRANCHES[c].mergeInto;
+    if (m && out[c] && branchRetired(c, gens)) { out[m.cls] += out[c]; out[c] = 0; }
+  }
+  return out;
+}
+/** Почему ветку нельзя нанимать независимо от ресурсов (закрыта или устарела); null — можно */
+export function branchBlock(cls: UnitClass, gens: Record<UnitClass, number>): string | null {
+  const b = BRANCHES[cls];
+  if (branchRetired(cls, gens)) return `${b.short} устарели — их место заняла ${BRANCHES[b.mergeInto!.cls].name}`;
+  if ((gens[cls] ?? 0) < 1) return `${b.short}: нужна технология`;
   return null;
 }
 
@@ -175,6 +245,15 @@ export function genLabel(gen: number): string {
 }
 
 export const COMBAT = {
+  // ---- контры и особые войска (фаза 3, решение 2026-12-07) ----
+  /** antiMounted: атака × (1 + это × доля конницы/брони у врага) */
+  antiMountedBonus: 1.0,
+  /** натиск конницы/брони слабеет: атака × (1 − это × min(1, доля antiMounted у врага × antiMountedShareMul)) */
+  mountedBlunt: 0.35,
+  antiMountedShareMul: 3,
+  /** mountain: бонус атаки в этой местности */
+  mountainAttack: 0.3,
+  mountainTerrain: ['hills', 'mountains'] as Terrain[],
   /** доля урона за тик от «силы» */
   damagePerTick: 0.05,
   /** бонус смешанной армии (есть все три класса и пехоты не меньше половины) */
@@ -282,6 +361,9 @@ export const MOVE = {
   cavRoughMul: 1.3,
   /** переправа через реку (граница соседних провинций по реке, map.rivers): +тиков к переходу (48 тиков = год) */
   riverExtra: 4,
+  /** горные войска (mountain): если их не меньше mountainShare армии, тяжёлая местность стоит не больше mountainMaxMul */
+  mountainShare: 0.5,
+  mountainMaxMul: 1.3,
   /** переправа через пролив */
   straitMul: 1.5,
   straitExtra: 4,
@@ -307,6 +389,15 @@ export function upgradeTargets(gens: Record<UnitClass, number>, resources: Parti
 export function calcUpgradeCost(a: Army, targets: Record<UnitClass, number>): { gold: number; production: number } | null {
   let gold = 0, production = 0;
   for (const k of UNIT_CLASSES) {
+    // ветка ушла в другую (лучники → пехота): перевооружение переводит людей в неё
+    const m = BRANCHES[k].mergeInto;
+    if (m && a.men[k] > 0 && (targets[m.cls] ?? 0) >= m.atGen) {
+      const tg = targets[m.cls], g = GENERATIONS[m.cls][tg - 1];
+      const units = a.men[k] / PER_UNIT[k], steps = Math.max(1, tg - a.gen[k]);
+      gold += units * g.cost.gold * 0.5 * steps;
+      production += units * g.cost.production * 0.5 * steps;
+      continue;
+    }
     const target = targets[k] ?? 1;
     if (target < 1 || a.men[k] <= 0 || a.gen[k] >= target - 1e-6) continue;
     const g = GENERATIONS[k][target - 1];

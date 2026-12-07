@@ -5,7 +5,7 @@
 // Отдельный найм отрядов остаётся.
 import { UNIT_CLASSES, type DivTemplate, type UnitClass } from '../data/types';
 import { TEMPLATE, PER_UNIT } from '../data/templates';
-import { emptyMen, sumMen } from '../data/units';
+import { emptyMen, foldRetired, perClass, sumMen } from '../data/units';
 import { depthMap } from './supply';
 import type { Simulation } from './Simulation';
 
@@ -89,8 +89,10 @@ export function reinforceStep(sim: Simulation) {
     let dm = depths.get(a.owner);
     if (!dm) { dm = depthMap(sim, a.owner); depths.set(a.owner, dm); }
     if ((dm.get(a.province) ?? 99) > TEMPLATE.reinforceDepth) continue;
+    // устаревшие ветки шаблона (лучники после пороха) пополняются преемником (пехотой)
+    const want = foldRetired(t.units, c.gens), have = foldRetired(perClass((k) => a.men[k] / PER_UNIT[k]), c.gens);
     for (const k of UNIT_CLASSES) {
-      const missing = t.units[k] - a.men[k] / PER_UNIT[k];
+      const missing = want[k] - have[k];
       if (missing < 0.1) continue;
       const add = Math.min(1, missing);
       const gen = sim.recruitGen(a.owner, k);

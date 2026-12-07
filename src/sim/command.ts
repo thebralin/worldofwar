@@ -2,7 +2,7 @@
 // Корпус — группа армий с общим приказом. Приказ выполняется автоматически: корпус раз в несколько тиков
 // раздаёт своим свободным армиям обычные приказы движения (те же, что даёт игрок), бои и осады идут как обычно.
 // Работает над состоянием Simulation (как diplomacy.ts / naval.ts), чтобы ядро не разрасталось.
-import { COMBAT, CORPS, MOBILIZE, PER_UNIT, emptyMen, perClass } from '../data/units';
+import { COMBAT, CORPS, MOBILIZE, PER_UNIT, emptyMen, foldRetired, perClass } from '../data/units';
 import { UNIT_CLASSES, type Army, type Corps, type CorpsOrder, type UnitClass } from '../data/types';
 import { totalMen } from './battle';
 import type { Simulation } from './Simulation';
@@ -686,8 +686,10 @@ function mobilize(sim: Simulation, k: Corps) {
   k.note = undefined;
   if (!city) { k.note = 'нет свободного города для найма'; return; }
   const mark = sim.events.length;
+  const gens = sim.countries.get(k.owner)?.gens;
+  const want = gens ? foldRetired(k.template, gens) : k.template, got = gens ? foldRetired(have, gens) : have;
   for (const c of UNIT_CLASSES) {
-    const n = Math.min(MOBILIZE.perCycle, Math.floor(k.template[c] - have[c] + 0.5));
+    const n = Math.min(MOBILIZE.perCycle, Math.floor(want[c] - got[c] + 0.5));
     if (n <= 0) continue;
     if (!sim.recruit(k.owner, city, c, n, { costMul: MOBILIZE.costMul, corps: k.id })) {
       const why = sim.events.slice(mark).find((e) => e.kind === 'notEnough' || e.kind === 'cannotRecruit');

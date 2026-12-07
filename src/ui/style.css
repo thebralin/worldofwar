@@ -147,7 +147,8 @@ button:disabled { cursor: default; }
 .army-chip { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 12px; cursor: pointer; }
 .army-chip:hover { background: #2a313a; }
 .recruit { padding: 6px 10px 10px; border-top: 1px solid rgba(255, 255, 255, 0.08); display: flex; flex-direction: column; gap: 5px; }
-.unit-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 12px; cursor: pointer; }
+.unit-btn { flex: 1 1 calc(33% - 6px); min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.16); font-size: 12px; cursor: pointer; }
+.recruit .row:has(> .unit-btn) { flex-wrap: wrap; }
 .unit-btn:hover:not(:disabled) { background: #2a313a; }
 .unit-btn:disabled { opacity: 0.4; }
 .unit-btn .cost { font-size: 10px; color: var(--muted); }

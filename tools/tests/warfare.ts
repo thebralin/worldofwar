@@ -8,10 +8,11 @@ import { saveTemplate, recruitDivision, reinforceStep } from '../../src/sim/temp
 import { unrestStep } from '../../src/sim/unrest';
 import { REBELS } from '../../src/data/unrest';
 import type { Army } from '../../src/data/types';
+import { fillClasses } from '../../src/data/units';
 
 const ok = (name: string, v: boolean) => { console.log(v ? 'OK  ' : 'FAIL', name); if (!v) process.exitCode = 1; };
 const army = (id: number, owner: string, inf: number, cav = 0, ranged = 0): Army => ({
-  id, owner, province: 1, men: { inf, cav, ranged }, morale: 1, exp: 0, gen: { inf: 1, cav: 1, ranged: 1 },
+  id, owner, province: 1, men: fillClasses({ inf, cav, ranged }, 0), morale: 1, exp: 0, gen: fillClasses({}, 1),
   path: [], progress: 0, stepTicks: 0, inBattle: 0, crossed: false, name: 'x',
 });
 

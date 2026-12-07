@@ -244,4 +244,5 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - Помощники: `perClass(fn)`, `emptyMen()`, `fillClasses(r, def)` (миграция и частичные составы), `sumMen(men, classes?)`.
 - **Новая ветка:** id в `UNIT_CLASSES` (`data/types.ts`) + строка в `BRANCHES` + иконка в `ui/Icons` и `ICON_PATH` (`render/ArmyLayer.ts`) + технологии с `unitGen` + вес для ИИ (`sim/ai.ts`). Сохранения дополняются в `Simulation.fromSave`.
 - **Детерминизм:** суммы людей по веткам складываются слева направо в порядке `UNIT_CLASSES` (`sumMen`, `menIn` в battle.ts) — так результаты совпадают с прежним кодом до бита.
+- Фаза 3: ветки `pike` (противодействие, `antiMounted`), `archer` (лучники, `mergeInto` → пехота III), `mountain` (горные, `startGen: 0` — открываются технологией). Контры в бою — `counterMul` в `sim/battle.ts` (`COMBAT.antiMounted*`, `mountain*`). Поколения страны = `gensFromTechs(techs)` (`data/tech.ts`, поля `unitGen` и `alsoGen` технологий). Закрытые/устаревшие ветки — `branchBlock`; `foldRetired` переносит устаревшие ветки шаблона в преемника. Тест — `tools/tests/units.ts`.
 

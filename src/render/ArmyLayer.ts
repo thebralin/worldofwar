@@ -9,6 +9,9 @@ const ICON_PATH: Record<string, Path2D> = {
   shield: new Path2D('M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z'),
   horse: new Path2D('M5 20l2-6-2-3 4-6 7 1 3 4-2 2-3-1-1 3 2 6'),
   cat: new Path2D('M4 20h16M7 20l3-8h4l3 8M10 12L6 5M5 5h3'),
+  spear: new Path2D('M12 2l2.5 5h-5zM12 7v15M8.5 19h7'),
+  bow: new Path2D('M7 3c6 3 6 15 0 18M7 3v18M4 12h15M16 9l3 3-3 3'),
+  peak: new Path2D('M3 20l6-11 4 6 3-4 5 9z'),
 };
 const ICON: Record<UnitClass, Path2D> = perClass((c) => ICON_PATH[UNIT_ICON[c]] ?? ICON_PATH.shield);
 const SHIP = new Path2D('M3 15h18l-3 5H6zM12 3v12M12 4l6 8h-6');

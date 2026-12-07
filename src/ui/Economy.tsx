@@ -2,7 +2,7 @@
 import type { Game } from '../game/Game';
 import { MAX_ERA, TECHS, TECH_BY_ID, techCost } from '../data/tech';
 import { BUILDINGS, BUILDING_BY_ID, slotsFor } from '../data/buildings';
-import { GENERATIONS, availGen, missingFor } from '../data/units';
+import { GENERATIONS, availGen, branchBlock, missingFor } from '../data/units';
 import { RESOURCE_ERA, RESOURCE_RU } from '../data/config';
 import { CITY_LEVELS } from '../data/cities';
 import type { CityFocus, CountryState, Resource, Snapshot, UnitClass } from '../data/types';
@@ -222,6 +222,8 @@ const NEED_RU: Partial<Record<Resource, string>> = { horses: 'нужны лош�
 
 /** Почему класс нельзя нанять вовсе (null — можно) */
 export const resourceNeed = (c: CountryState, unit: UnitClass): string | null => {
+  const block = branchBlock(unit, c.gens);
+  if (block) return block;
   if (availGen(unit, c.gens[unit], c.resources) > 0) return null;
   const r = GENERATIONS[unit][0].needs;
   return r ? NEED_RU[r] ?? `нужно: ${RESOURCE_RU[r]}` : 'нельзя';

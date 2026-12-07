@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import type { Game } from '../game/Game';
 import { UNIT_CLASSES, type CountryState, type DivTemplate, type Snapshot, type UnitClass } from '../data/types';
-import { BRANCHES, COMBAT, FRONT, GENERATIONS, MOUNTED, SUPPORT, UNIT_CLASS_RU, UNIT_ICON, fillClasses, genStats, hasTrait, recruitOffer, sumMen } from '../data/units';
+import { BRANCHES, COMBAT, branchBlock, FRONT, GENERATIONS, MOUNTED, SUPPORT, UNIT_CLASS_RU, UNIT_ICON, fillClasses, genStats, hasTrait, recruitOffer, sumMen } from '../data/units';
 import { PER_UNIT, TEMPLATE, TEMPLATE_PRESETS } from '../data/templates';
 import { combatWidth } from '../sim/battle';
 import { Icon } from './Icons';
@@ -75,8 +75,8 @@ export function TemplatesWindow({ game, snap, me }: { game: Game; snap: Snapshot
           </div>
           <div class="tpl-edit">
             <input class="inp" value={draft.name} maxLength={40} onInput={(e) => setDraft({ ...draft, name: (e.target as HTMLInputElement).value })} />
-            {UNIT_CLASSES.map((k) => (
-              <div class="row gap tpl-row">
+            {UNIT_CLASSES.filter((k) => !branchBlock(k, c.gens) || draft.units[k] > 0).map((k) => (
+              <div class="row gap tpl-row" title={BRANCHES[k].hint + (branchBlock(k, c.gens) ? `\n${branchBlock(k, c.gens)}` : '')}>
                 <Icon name={UNIT_ICON[k]} size={16} />
                 <span class="grow">{UNIT_CLASS_RU[k]} <span class="k small">({PER_UNIT[k]} чел. в отряде)</span></span>
                 <button class="mini" onClick={() => setUnits(k, draft.units[k] - 1)}>−</button>
@@ -95,7 +95,8 @@ export function TemplatesWindow({ game, snap, me }: { game: Game; snap: Snapshot
             </div>
             <div class="tpl-help small k">
               <b>Как считается бой.</b> Одновременно сражается не больше <b>ширины боя</b> людей первой линии (пехота + конница): на равнине больше, в лесу, холмах и особенно в горах — меньше, с эпохой ширина растёт. Остальные — резерв: принимают потери и держат мораль, но урона не наносят. Поэтому одна огромная армия больше не давит всех — выгоднее несколько армий на разных направлениях.
-              <br /><b>Пехота</b> — дешёвая основа, лучшая защита. <b>Конница</b> — сильная атака (+20% на равнине, в степи, пустыне) и <b>фланг</b>: если наша линия шире вражеской, конница бьёт ещё на 30% сильнее; защита слабая. <b>Дальний удар</b> стоит во второй линии (места не занимает, до половины ширины), несёт вдвое меньше потерь и ускоряет осады. Есть все три класса и пехоты не меньше половины — <b>смешанная армия +10%</b> к атаке.
+              <br /><b>Пехота</b> — дешёвая основа, лучшая защита. <b>Конница</b> — сильная атака (+20% на равнине, в степи, пустыне) и <b>фланг</b>: если наша линия шире вражеской, конница бьёт ещё на 30% сильнее; защита слабая. <b>Дальний удар</b> стоит во второй линии (места не занимает, до половины ширины), несёт вдвое меньше потерь и ускоряет осады. Есть конница, вторая линия и пеших не меньше половины — <b>смешанная армия +10%</b> к атаке.
+              <br /><b>Копья/ПТ</b> (противодействие) — против конницы, а позже танков: чем больше у врага подвижных войск, тем они сильнее, и натиск конницы о них ломается; против пехоты слабее пехоты. <b>Лучники</b> — дешёвая вторая линия древности и средневековья, в осаде не помогают; с порохом уходят (перевооружение переводит их в пехоту). <b>Горные войска</b> (технология) — сильнее в холмах и горах и не вязнут там на марше.
               <br /><b>Снабжение:</b> провинция кормит ограниченное число солдат; на чужой земле и вдали от своих меньше. Сверх лимита армия теряет людей и мораль — держите дивизии по провинциям, а не одной кучей.
             </div>
           </div>

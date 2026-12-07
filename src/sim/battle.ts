@@ -1,5 +1,5 @@
 // Боевая модель. Чистые функции — используются и в бою, и в прогнозе (Монте-Карло).
-import { BRANCHES, COMBAT, FRONT, MOUNTED, SUPPORT, genStats, perClass, sumMen } from '../data/units';
+import { ANTI_MOUNTED, BRANCHES, COMBAT, FRONT, MOUNTAIN, MOUNTED, SUPPORT, genStats, perClass, sumMen } from '../data/units';
 import { ZERO_MODS, type Mods } from '../data/tech';
 import { UNIT_CLASSES, type Army, type ForecastFactor, type Terrain, type UnitClass } from '../data/types';
 import type { Rng } from './rng';
@@ -18,7 +18,23 @@ export function isMixed(armies: Army[]): boolean {
 /** Пешая первая линия (основа армии для «смешанности») */
 const FOOT_FRONT = FRONT.filter((c) => !MOUNTED.includes(c));
 
-const MOUNTED_SET = new Set(MOUNTED);
+const MOUNTED_SET = new Set(MOUNTED), ANTI_SET = new Set(ANTI_MOUNTED), MOUNTAIN_SET = new Set(MOUNTAIN);
+
+/** Состав врага, от которого зависят контры: доли конницы/брони и противодействия */
+interface EnemyMix { mounted: number; anti: number }
+const NO_MIX: EnemyMix = { mounted: 0, anti: 0 };
+function mixOf(armies: Army[]): EnemyMix {
+  const all = menIn(armies, UNIT_CLASSES);
+  return all > 0 ? { mounted: menIn(armies, MOUNTED) / all, anti: menIn(armies, ANTI_MOUNTED) / all } : NO_MIX;
+}
+/** Множитель атаки ветки c против врага с составом mix в местности terrain (контры, горные войска) */
+function counterMul(c: UnitClass, mix: EnemyMix, terrain: Terrain): number {
+  let m = 1;
+  if (ANTI_SET.has(c) && mix.mounted > 0) m *= 1 + COMBAT.antiMountedBonus * mix.mounted;
+  if (MOUNTED_SET.has(c) && mix.anti > 0) m *= 1 - COMBAT.mountedBlunt * Math.min(1, mix.anti * COMBAT.antiMountedShareMul);
+  if (MOUNTAIN_SET.has(c) && COMBAT.mountainTerrain.includes(terrain)) m *= 1 + COMBAT.mountainAttack;
+  return m;
+}
 /** Доля потерь ветки: вторая линия стоит позади и теряет вдвое меньше */
 const LOSS_W = perClass((c) => (BRANCHES[c].line === 'support' ? 0.5 : 1));
 
@@ -41,7 +57,7 @@ export function combatWidth(terrain: Terrain, era: number): number {
 /** Люди первой линии стороны (пехота + конница) */
 const frontMen = (armies: Army[]) => menIn(armies, FRONT);
 
-function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boolean, luck: number, bonus: SideBonus, enemyFront = 0): SideStats {
+function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boolean, luck: number, bonus: SideBonus, enemyFront = 0, enemy: EnemyMix = NO_MIX): SideStats {
   const md = bonus.mods;
   const mixed = isMixed(armies) ? 1 + COMBAT.mixedBonus : 1;
   const open = COMBAT.openTerrain.includes(terrain);
@@ -66,6 +82,7 @@ function sideStats(armies: Army[], era: number, terrain: Terrain, defending: boo
       let atk = g.attack * (1 + md[b.atkMod]);
       if (MOUNTED_SET.has(c) && open) atk *= 1 + COMBAT.cavOpenBonus;
       if (MOUNTED_SET.has(c)) atk *= flank;
+      if (m > 0 && enemy !== NO_MIX) atk *= counterMul(c, enemy, terrain);
       offense += m * (b.line === 'support' ? rangedShare : frontShare) * atk * exp * morale;
       defW += m * g.defense * (1 + (b.defMod ? md[b.defMod] : 0));
       men += m;
@@ -94,8 +111,8 @@ export interface RoundResult { attLoss: number; defLoss: number; done: boolean; 
 /** Один тик боя. Меняет армии на месте. */
 export function battleRound(att: Army[], def: Army[], era: number, terrain: Terrain, rng: Rng, tick: number, luckA = 1, luckD = 1,
   bA: SideBonus = NO_BONUS, bD: SideBonus = NO_BONUS): RoundResult {
-  const A = sideStats(att, era, terrain, false, luckA, bA, frontMen(def));
-  const D = sideStats(def, era, terrain, true, luckD, bD, frontMen(att));
+  const A = sideStats(att, era, terrain, false, luckA, bA, frontMen(def), mixOf(def));
+  const D = sideStats(def, era, terrain, true, luckD, bD, frontMen(att), mixOf(att));
   const toDef = (A.offense * COMBAT.damagePerTick * rng.range(0.8, 1.2)) / D.defense;
   const toAtt = (D.offense * COMBAT.damagePerTick * rng.range(0.8, 1.2)) / A.defense;
   const dl = Math.min(D.men, toDef), al = Math.min(A.men, toAtt);
@@ -165,6 +182,20 @@ export function factors(att: Army[], def: Army[], era: number, terrain: Terrain,
   const ca = menIn(att, MOUNTED), cd = menIn(def, MOUNTED);
   if (fa > fd * COMBAT.flankRatio && ca > 0) f.push({ label: 'Конница заходит с фланга', value: Math.round(COMBAT.flankBonus * 100 * ca / Math.max(1, am)) });
   if (fd > fa * COMBAT.flankRatio && cd > 0) f.push({ label: 'Конница врага заходит с фланга', value: -Math.round(COMBAT.flankBonus * 100 * cd / Math.max(1, dm)) });
+  // контры и горные войска: насколько они меняют атаку стороны (в % от всей атаки)
+  const counterPct = (arr: Army[], enemy: Army[], b: SideBonus) => {
+    const mix = mixOf(enemy);
+    let base = 0, with_ = 0;
+    for (const a of arr) for (const c of UNIT_CLASSES) {
+      if (!a.men[c]) continue;
+      const v = a.men[c] * genStats(c, a.gen?.[c] ?? 1).attack * (1 + b.mods[BRANCHES[c].atkMod]);
+      base += v; with_ += v * counterMul(c, mix, terrain);
+    }
+    return base > 0 ? Math.round((with_ / base - 1) * 100) : 0;
+  };
+  const cpa = counterPct(att, def, bA), cpd = counterPct(def, att, bD);
+  if (Math.abs(cpa) >= 2) f.push({ label: 'Контры: копья/ПТ ↔ конница, горные в горах', value: cpa });
+  if (Math.abs(cpd) >= 2) f.push({ label: 'Контры врага', value: -cpd });
   const ma = isMixed(att), md = isMixed(def);
   if (ma) f.push({ label: 'Смешанная армия', value: Math.round(COMBAT.mixedBonus * 100) });
   if (md) f.push({ label: 'Смешанная армия врага', value: -Math.round(COMBAT.mixedBonus * 100) });

@@ -8,9 +8,9 @@ export type Terrain =
 export type Resource =
   | 'iron' | 'horses' | 'wood' | 'copper' | 'coal' | 'oil' | 'rubber' | 'saltpeter';
 
-/** Классы сухопутных войск (флот — отдельно, позже) */
-export type UnitClass = 'inf' | 'cav' | 'ranged';
-export const UNIT_CLASSES: UnitClass[] = ['inf', 'cav', 'ranged'];
+/** Ветки сухопутных войск (data/units.ts → BRANCHES; флот — отдельно). Порядок важен для детерминизма сумм. */
+export type UnitClass = 'inf' | 'cav' | 'ranged' | 'pike' | 'archer' | 'mountain';
+export const UNIT_CLASSES: UnitClass[] = ['inf', 'cav', 'ranged', 'pike', 'archer', 'mountain'];
 
 /** Статические данные провинции (из public/map/map.json). */
 export interface ProvinceDef {

@@ -1,8 +1,8 @@
 // Простой ИИ стран (этап 2): оборона, контратака, наём, освоение ничейных земель.
 // Полноценный ИИ (объявление войн, дипломатия) — этап 4.
-import type { Army, Corps, UnitClass } from '../data/types';
+import { UNIT_CLASSES, type Army, type Corps, type UnitClass } from '../data/types';
 import { ECONOMY } from '../data/config';
-import { CORPS } from '../data/units';
+import { BRANCHES, CORPS, MOUNTED, hasTrait, sumMen } from '../data/units';
 import { corpsOf, createCorps, frontLine } from './command';
 import { totalMen } from './battle';
 import type { Simulation } from './Simulation';
@@ -115,9 +115,15 @@ function think(sim: Simulation, cid: string) {
       }
     }
     if (where !== null) {
-      const roll = sim.rng.next();
-      let unit: UnitClass = roll < 0.6 ? 'inf' : roll < 0.85 ? 'cav' : 'ranged';
-      if (sim.unitResourceNeed(cid, unit)) unit = 'inf';
+      // ветка — по весам эпохи (BRANCHES[…].ai); против конных врагов больше копий/ПТ (фаза 3)
+      let foeMen = 0, foeMounted = 0;
+      for (const x of sim.armies.values()) if (enemies.includes(x.owner)) { foeMen += totalMen(x); foeMounted += sumMen(x.men, MOUNTED); }
+      const foeShare = foeMen > 0 ? foeMounted / foeMen : 0;
+      const weights = UNIT_CLASSES.map((k) => sim.unitResourceNeed(cid, k) ? 0
+        : (BRANCHES[k].ai[c.era] ?? 0) * (hasTrait(k, 'antiMounted') ? 1 + 2 * foeShare : 1));
+      const sum = weights.reduce((s, w) => s + w, 0);
+      let roll = sim.rng.next() * sum, unit: UnitClass = 'inf';
+      for (let i = 0; i < UNIT_CLASSES.length; i++) { roll -= weights[i]; if (weights[i] > 0 && roll < 0) { unit = UNIT_CLASSES[i]; break; } }
       const cost = sim.unitCost(cid, unit);
       if (c.gold >= cost.gold && c.production >= cost.production) sim.recruit(cid, where, unit);
     }

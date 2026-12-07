@@ -2,7 +2,7 @@
 // окно «Армия» — корпуса, приказы, фронты, шаблон и мобилизация.
 import { useState } from 'preact/hooks';
 import type { Game } from '../game/Game';
-import { GENERATIONS, MOBILIZE, PER_UNIT, UNIT_CLASS_RU, UNIT_ICON, emptyMen, recruitOffer, sumMen } from '../data/units';
+import { BRANCHES, GENERATIONS, MOBILIZE, PER_UNIT, branchBlock, UNIT_CLASS_RU, UNIT_ICON, emptyMen, recruitOffer, sumMen } from '../data/units';
 import { UNIT_CLASSES, type Army, type Corps, type Snapshot, type UnitClass } from '../data/types';
 import { Flag, Icon } from './Icons';
 import { CollapseBtn, collapsedClass } from './Collapse';
@@ -390,8 +390,8 @@ function CorpsDetail({ game, snap, k }: { game: Game; snap: Snapshot; k: Corps }
 
       <div class="sect">ШАБЛОН И АВТОПОПОЛНЕНИЕ</div>
       <div class="k small">Сколько отрядов должно быть в корпусе. С автопополнением корпус сам нанимает недостающих в ближайшем городе — на {Math.round((MOBILIZE.costMul - 1) * 100)}% дороже обычного (при мобилизации страны — по обычной цене).</div>
-      {UNIT_CLASSES.map((u) => (
-        <div class="urow">
+      {UNIT_CLASSES.filter((u) => !branchBlock(u, c.gens) || k.template[u] > 0 || have[u] > 0).map((u) => (
+        <div class="urow" title={BRANCHES[u].hint}>
           <Icon name={UNIT_ICON[u]} size={15} />
           <span class="grow">{UNIT_CLASS_RU[u]}</span>
           <span class="k small">есть {have[u].toFixed(1).replace('.0', '')}</span>

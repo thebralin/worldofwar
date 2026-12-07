@@ -2,7 +2,7 @@ import { fitScale, type Game } from '../game/Game';
 import { useStore } from '../game/Store';
 import { ERA_NAMES, RESOURCE_ERA, RESOURCE_RU, SEASONS, TERRAIN_RU } from '../data/config';
 import { ERA_ROMAN } from '../data/tech';
-import { GENERATIONS, UNIT_CLASS_RU, UNIT_ICON, calcUpgradeCost, sumMen, genLabel, genName, genStats, recruitOffer, upgradeTargets } from '../data/units';
+import { BRANCHES, GENERATIONS, UNIT_CLASS_RU, UNIT_ICON, branchBlock, calcUpgradeCost, sumMen, genLabel, genName, genStats, recruitOffer, upgradeTargets } from '../data/units';
 import { CityBuildings, EconomyWindow, ResearchChip, resourceHint, resourceNeed } from './Economy';
 import { TechWindow } from './TechTree';
 import { DiplomacyWindow } from './Diplomacy';
@@ -240,7 +240,7 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
         <div class="k small">{mine ? '' : game.countryNames.get(army.owner) + ' · '}{p.name} · {fmt(men)} чел.</div>
         {UNIT_CLASSES.map((c) => army.men[c] > 0 && (
           <div class="urow">
-            <span title={UNIT_CLASS_RU[c]}><Icon name={UNIT_ICON[c]} size={15} /></span>
+            <span title={`${UNIT_CLASS_RU[c]}: ${BRANCHES[c].hint}`}><Icon name={UNIT_ICON[c]} size={15} /></span>
             <span class="grow">{genName(c, army.gen[c])}</span>
             <span class="k" title="Поколение войск">пок. {genLabel(army.gen[c])}</span>
             <b class="num">{fmt(army.men[c])}</b>
@@ -466,7 +466,7 @@ function ProvincePanel({ game, id, snap, player }: { game: Game; id: number; sna
             {[1, 5, 10].map((n) => <button class={'mini' + (qty === n ? ' on' : '')} onClick={() => setQty(n)}>×{n}</button>)}
           </div>
           <div class="row gap">
-            {UNIT_CLASSES.map((u) => {
+            {UNIT_CLASSES.filter((u) => !branchBlock(u, c.gens)).map((u) => {
               const offer = recruitOffer(u, c.gens[u], c.resources);
               const g = offer?.def ?? GENERATIONS[u][0];
               const cost = offer?.cost ?? g.cost;
@@ -475,7 +475,7 @@ function ProvincePanel({ game, id, snap, player }: { game: Game; id: number; sna
               const ok = !need && c.gold >= cost.gold && c.production >= cost.production && c.manpower >= cost.manpower;
               const can = Math.min(qty, Math.floor(c.gold / cost.gold), Math.floor(c.production / cost.production), Math.floor(c.manpower / cost.manpower));
               return (
-                <button class="unit-btn" disabled={!ok} title={`${g.name}: ${cost.gold} золота, ${cost.production} производства, ${cost.manpower} чел. Обучение ≈ ${game.ticksToText(g.trainTicks)}. Содержание ${g.upkeep}/год${need ? `\n${need}` : ''}${hint ? `\n${hint} — нанимаются старые` : ''}`}
+                <button class="unit-btn" disabled={!ok} title={`${g.name}${g.name.toLowerCase() === UNIT_CLASS_RU[u] ? '' : ` (${UNIT_CLASS_RU[u]})`}. ${BRANCHES[u].hint}\n${cost.gold} золота, ${cost.production} производства, ${cost.manpower} чел. Обучение ≈ ${game.ticksToText(g.trainTicks)}. Содержание ${g.upkeep}/год${need ? `\n${need}` : ''}${hint ? `\n${hint} — нанимаются старые` : ''}`}
                   onClick={() => game.recruit(id, u, qty)}>
                   <Icon name={UNIT_ICON[u]} size={16} />
                   <span>{g.name}</span>
