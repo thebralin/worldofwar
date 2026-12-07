@@ -194,8 +194,18 @@ export const MOVE = {
   /** тиков на 30 пикселей карты пути */
   ticksPer30px: 3,
   minTicks: 3,
-  terrainMul: { plains: 1, forest: 1.3, hills: 1.4, mountains: 2, desert: 1.4, tundra: 1.5, jungle: 1.7, steppe: 0.9, sea: 99 } as Record<Terrain, number>,
+  /** множитель времени перехода по местности провинции, куда идём (решение 2026-12-07: разница заметнее —
+   *  по равнине и степи быстро, через горы и джунгли — в разы дольше) */
+  terrainMul: { plains: 0.85, forest: 1.3, hills: 1.6, mountains: 2.6, desert: 1.4, tundra: 1.5, jungle: 2.1, steppe: 0.8, sea: 99 } as Record<Terrain, number>,
+  /** армия из одной конницы быстрее — но только не в «тяжёлой» местности (roughTerrain) */
   cavOnlyMul: 0.7,
+  /** горы и джунгли: коннице и броне там тяжело */
+  roughTerrain: ['mountains', 'jungle'] as Terrain[],
+  /** в тяжёлой местности армия, где конницы/брони не меньше cavRoughShare, идёт дольше в cavRoughMul раз */
+  cavRoughShare: 0.25,
+  cavRoughMul: 1.3,
+  /** переправа через реку (граница соседних провинций по реке, map.rivers): +тиков к переходу (48 тиков = год) */
+  riverExtra: 4,
   /** переправа через пролив */
   straitMul: 1.5,
   straitExtra: 4,

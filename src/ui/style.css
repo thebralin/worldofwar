@@ -495,3 +495,15 @@ span.sb-title { cursor: default; padding-left: 6px; }
 .tn-bar span { display: block; height: 3px; background: var(--accent); }
 .tech-foot-note { padding: 6px 10px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
 .tn:not(.done) .tn-name { padding-right: 30px; }
+
+/* громкость в меню (звук, 2026-12-07): квадратный ползунок в стиле D */
+.vol { align-items: center; }
+.vol-l { width: 64px; flex: none; }
+.vol-v { width: 38px; text-align: right; flex: none; }
+.vol input[type=range] { flex: 1; min-width: 0; height: 18px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.vol input[type=range]:disabled { opacity: 0.4; cursor: default; }
+.vol input[type=range]::-webkit-slider-runnable-track { height: 4px; background: rgba(255, 255, 255, 0.18); }
+.vol input[type=range]::-moz-range-track { height: 4px; background: rgba(255, 255, 255, 0.18); }
+.vol input[type=range]::-moz-range-progress { height: 4px; background: var(--accent); }
+.vol input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 14px; margin-top: -5px; background: var(--accent); border: 1px solid #000; border-radius: 0; }
+.vol input[type=range]::-moz-range-thumb { width: 10px; height: 14px; background: var(--accent); border: 1px solid #000; border-radius: 0; }

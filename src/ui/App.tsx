@@ -27,6 +27,7 @@ import { deleteSave, downloadSave, listSaves, readSaveFile, saveTitle } from '..
 import { SCENARIOS } from '../data/scenarios';
 import type { SaveGame } from '../data/types';
 import { useState } from 'preact/hooks';
+import { sound, type SoundSettings } from '../audio/Sound';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('ru-RU');
 const fmtDelta = (n: number) => (n >= 0 ? '+' : '−') + Math.abs(n).toLocaleString('ru-RU', { maximumFractionDigits: Math.abs(n) < 10 ? 1 : 0 });
@@ -276,7 +277,7 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
         })()}
         {mine && <ArmyTemplate game={game} snap={snap} armyId={army.id} me={player!} />}
         {battle && <div class="state bad">Идёт бой · ход {battle.ticks}</div>}
-        {!battle && dest && <div class="state">Марш → {dest} <span class="k">({army.path.length} пров.)</span>
+        {!battle && dest && <div class="state">Марш → {dest} <span class="k">({army.path.length} пров.{army.eta ? `, ≈ ${game.ticksToText(army.eta)}` : ''})</span>
           {mine && <button class="mini ml" onClick={() => game.stopArmy(army.id)}>Стоп</button>}</div>}
         {!battle && !dest && (() => {
           const sg = snap.sieges.find((x) => x.province === army.province && x.country === army.owner);
@@ -633,7 +634,7 @@ function HoverTip({ game, id }: { game: Game; id: number }) {
   let extra = '';
   if (mode === 'terrain' && !p.sea) {
     const def = Math.round((COMBAT.terrainDefense[p.terrain] - 1) * 100);
-    extra = ` · ${TERRAIN_RU[p.terrain]}: оборона ${def >= 0 ? '+' : ''}${def}%, движение ×${MOVE.terrainMul[p.terrain]}${COMBAT.openTerrain.includes(p.terrain) ? ', конница +' + Math.round(COMBAT.cavOpenBonus * 100) + '%' : ''}`;
+    extra = ` · ${TERRAIN_RU[p.terrain]}: оборона ${def >= 0 ? '+' : ''}${def}%, движение ×${MOVE.terrainMul[p.terrain]}${COMBAT.openTerrain.includes(p.terrain) ? ', конница +' + Math.round(COMBAT.cavOpenBonus * 100) + '%' : ''}${MOVE.roughTerrain.includes(p.terrain) ? `, конница/броня ещё ×${MOVE.cavRoughMul}` : ''}`;
   } else if (mode === 'diplomacy' && owner) extra = ` · ${RELATION_RU[game.relationOf(owner)]}`;
   else if (mode === 'resources') extra = p.resource ? ` · ${RESOURCE_RU[p.resource]}` : ' · ресурса нет';
   return <div class="hovertip">{p.name}{owner ? ` · ${game.countryNames.get(owner)}` : ''}{extra}</div>;
@@ -921,6 +922,29 @@ function SaveList({ game, mode }: { game: Game; mode: 'single' | 'lan' }) {
   );
 }
 
+/** Громкость: общая, эффекты, музыка; «Без звука» (клавиша M). Настройки хранятся в браузере. */
+function SoundBlock() {
+  const [st, setSt] = useState<SoundSettings>(sound.settings);
+  const upd = (patch: Partial<SoundSettings>) => { sound.set(patch); setSt({ ...sound.settings }); if (patch.sfx !== undefined || patch.master !== undefined) sound.play('click'); };
+  const slider = (label: string, key: 'master' | 'sfx' | 'music', hint?: string) => (
+    <label class="row gap vol" title={hint}>
+      <span class="k small vol-l">{label}</span>
+      <input type="range" min={0} max={100} step={5} value={Math.round(st[key] * 100)} disabled={st.muted}
+        onInput={(e) => upd({ [key]: Number((e.target as HTMLInputElement).value) / 100 })} />
+      <span class="small num vol-v">{Math.round(st[key] * 100)}%</span>
+    </label>
+  );
+  return (
+    <>
+      <div class="row gap"><span class="k small grow">Звук</span>
+        <button class={'mini' + (st.muted ? ' on' : '')} title="Клавиша M" onClick={() => upd({ muted: !st.muted })}>{st.muted ? 'Звук выключен' : 'Без звука'}</button></div>
+      {slider('Общая', 'master')}
+      {slider('Эффекты', 'sfx')}
+      {slider('Музыка', 'music', sound.tracks.length ? undefined : 'Музыки пока нет — она появится, когда будут готовы треки')}
+    </>
+  );
+}
+
 /** Меню во время игры */
 function GameMenu({ game, snap }: { game: Game; snap: Snapshot }) {
   const s = useStore(game.store);
@@ -947,6 +971,8 @@ function GameMenu({ game, snap }: { game: Game; snap: Snapshot }) {
             {[1, 1.2, 1.4, 1.6].map((v) => <button class={'mini' + (Math.abs(s.uiScale - v) < 0.01 ? ' on' : '')} onClick={() => game.setUiScale(v)}>{Math.round(v * 100)}%</button>)}
           </div>
           {fitScale(s.uiScale) < s.uiScale && <div class="k small">Окно небольшое — сейчас {Math.round(fitScale(s.uiScale) * 100)}%, чтобы панели помещались.</div>}
+          <div class="sep" />
+          <SoundBlock />
           <div class="sep" />
           <button class="btn" onClick={() => { if (confirm('Выйти в главное меню? Несохранённый прогресс одиночной игры пропадёт.')) location.reload(); }}>В главное меню</button>
         </div>

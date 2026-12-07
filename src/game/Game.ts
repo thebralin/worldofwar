@@ -20,6 +20,8 @@ import { Camera } from '../render/Camera';
 import { Labels } from '../render/Labels';
 import { MapRenderer } from '../render/MapRenderer';
 import { Store } from './Store';
+import { sound } from '../audio/Sound';
+import { battleSfx, eventSfx } from '../audio/events';
 import { NetLink, WorkerLink, type NetStatus, type SimLink } from './SimLink';
 import type { LobbyPlayer, ServerMsg } from '../net/protocol';
 
@@ -414,6 +416,7 @@ export class Game {
           for (const [id, g] of this.ghosts) if (g.until < now || ids.has(id)) this.ghosts.delete(id);
         }
         this.snapAt = performance.now();
+        this.snapSound(m.snapshot, s.player);
         this.store.set(patch);
         // режим «Дипломатия»: перекрасить, если изменились договоры, войны или коалиция против нас
         if (s.mapMode === 'diplomacy') {
@@ -463,6 +466,18 @@ export class Game {
     }
   }
 
+  /** id боёв с нашим участием, которые уже прозвучали */
+  private heardBattles = new Set<number>();
+  /** Звук по снимку: начало нашего боя (по эпохе) и фоновая музыка (эпоха, война/мир) */
+  private snapSound(sn: Snapshot, me: string | null) {
+    if (!me) return;
+    const era = sn.countries[me]?.era ?? 1;
+    const ours = sn.battles.filter((b) => b.attackerCountry === me || b.defenderCountry === me);
+    if (ours.some((b) => !this.heardBattles.has(b.id))) sound.play(battleSfx(era));
+    this.heardBattles = new Set(ours.map((b) => b.id));
+    sound.music.update(era, sn.wars.some((w) => w.a === me || w.b === me));
+  }
+
   /** Где на карте событие (плейтест 5: клик по уведомлению показывает место) — пока идёт onEvent */
   private evLoc: number | undefined;
   /** Провинция события, иначе столица другой стороны (не нашей) */
@@ -480,6 +495,8 @@ export class Game {
   private onEvent(e: GameEvent, count = 1) {
     this.evLoc = this.eventLocation(e);
     try { this.handleEvent(e, count); } finally { this.evLoc = undefined; }
+    const sfx = eventSfx(e, this.store.get().player);
+    if (sfx) sound.play(sfx);
   }
 
   private handleEvent(e: GameEvent, count = 1) {
@@ -940,7 +957,7 @@ export class Game {
     const cur = s.multi.length ? s.multi : s.selectedArmy ? [s.selectedArmy] : [];
     this.setMulti(cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
   }
-  moveMany(armies: number[], target: number) { this.cmd((me) => ({ type: 'moveMany', country: me, armies, target })); }
+  moveMany(armies: number[], target: number) { this.cmd((me) => ({ type: 'moveMany', country: me, armies, target })); sound.play('order'); }
   stopMany(armies: number[]) { this.cmd((me) => ({ type: 'stopMany', country: me, armies })); }
   mergeArmies(armies: number[]) { this.cmd((me) => ({ type: 'mergeArmies', country: me, armies })); this.toast('Армии идут на соединение — сольются в одну по прибытии', 'info'); }
   createCorps(armies: number[]) {
@@ -1182,6 +1199,7 @@ export class Game {
     const s = this.store.get();
     if (!s.pending || !s.player) return;
     this.send({ type: 'move', country: s.player, army: s.pending.army, target: s.pending.target });
+    sound.play('attack');
     this.store.set({ pending: null });
   }
   cancelAttack() { this.store.set({ pending: null }); this.dirty = true; }
@@ -1348,6 +1366,7 @@ export class Game {
         this.toast('Высаживаться некому — сначала погрузите армию', 'info'); return;
       }
       this.send({ type: 'fleetMove', country: me, fleet: f.id, target });
+      sound.play('order');
       return;
     }
     const a = this.army(s.selectedArmy);
@@ -1367,6 +1386,7 @@ export class Game {
       this.store.set({ pending: { army: a.id, target, forecast: null } });
     } else if (s.pending?.army === a.id) this.store.set({ pending: null });
     this.send({ type: 'move', country: me, army: a.id, target });
+    sound.play(hostile ? 'attack' : 'order');
   }
 
   private resize() {
@@ -1500,6 +1520,7 @@ export class Game {
       if (e.shiftKey && /^Digit[1-5]$/.test(e.code)) { if (this.store.get().phase === 'play') this.setMapMode(MAP_MODES[Number(e.code.slice(5)) - 1].id); return; }
       if (/^Digit[1-5]$/.test(e.code)) { this.setSpeed(Number(e.code.slice(5))); return; }
       if (e.code === 'Enter' && this.store.get().orderMode?.kind === 'arrow') { this.finishArrow(); return; }
+      if (e.code === 'KeyM') { sound.set({ muted: !sound.settings.muted }); this.toast(sound.settings.muted ? 'Звук выключен (M)' : 'Звук включён (M)', 'info'); return; }
       if (e.code === 'Escape') {
         const s = this.store.get();
         if (s.orderMode) { this.store.set({ orderMode: null, drawPath: [] }); this.toast('Приказ отменён', 'info'); this.dirty = true; }

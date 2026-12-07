@@ -249,6 +249,8 @@ export interface Army {
   crossed: boolean;
   /** последний переход был через реку — в атаке штраф (COMBAT.riverPenalty) */
   river?: boolean;
+  /** только в снимке для интерфейса: тиков до конца пути (Simulation.etaTicks) */
+  eta?: number;
   name: string;
   /** бонус атаки от правителя, ведущего армию лично */
   lead?: number;

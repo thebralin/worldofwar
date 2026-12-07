@@ -46,6 +46,9 @@ src/
   render/ArmyLayer.ts  армии, пути, осады, бои поверх карты + попадание кликом
   ui/App.tsx           интерфейс в стиле D
   ui/Icons.tsx         иконки и флаг
+  audio/Sound.ts       звук: движок Web Audio, громкость (localStorage wow.sound), музыка по эпохе и войне/миру
+  audio/synth.ts       синтезированные эффекты (SfxId → рецепт)
+  audio/events.ts      какое событие игры каким звуком (только касающиеся игрока)
   ui/style.css         стили интерфейса
 server/lanServer.ts    LAN-сервер (Node, ws): лобби, авторитетная симуляция, рассылка, проверка прав
   src/net/protocol.ts  протокол LAN: ServerMsg / ClientMsg
@@ -227,3 +230,10 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - `SUPPLY.own`, `SUPPLY.ownMaxLoss`; `depthMul(0)` = `SUPPLY.own`.
 - `command.ts`: `mustering()` (сбор пополнения в городе), `consolidate()` — якоря от `minStack`, используется и для attack/siege; `mopUp()` (зачистка при «наступать»); `attackOrder` → `front advance`; `runOrder` снимает attack при мире и чистит `stuck`. `CORPS.huntRange` = 400.
 - Тест: `npm run test:fixes5`.
+
+## Звук (2026-12-07)
+- Только интерфейс: симуляция о звуке не знает. `Game.onEvent` → `eventSfx` → `sound.play`; начало нашего боя и музыка — по снимку (`Game.snapSound`). Приказы звучат в `Game` при отправке команды.
+- `sound.attach()` (main.tsx): первый клик/клавиша создаёт AudioContext (требование браузеров), нажатие любой `<button>` — щелчок. В консоли: `sound.play('war')`.
+- Цепочка: эффекты → шина sfx (+ свёрточный реверб) → master → компрессор → выход; музыка → шина music → master. Громкость ползунков — в квадрате (ближе к слуху). `MIN_GAP` не даёт одному звуку повторяться чаще N мс.
+- **Файлы вместо синтеза:** `public/audio/manifest.json` — `{"sfx": {"war": "sfx/war.ogg"}, "music": [{"file": "music/x.ogg", "eras": [1,2], "mood": "peace"|"war", "title": "…"}]}`. Сэмпл с id эффекта заменяет рецепт. Музыка: трек по эпохе страны игрока и настроению (идёт ли у игрока война), смена настроения — плавный переход, между треками пауза 5–15 с, недавние треки не повторяются.
+- Источники звуков — только CC0; музыка — генерируется заранее (Gemini Lyria), ключ — в `.env` (в .gitignore).

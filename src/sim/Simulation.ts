@@ -535,9 +535,16 @@ export class Simulation {
     let dx = Math.abs(a.x - b.x); dx = Math.min(dx, this.map.width - dx);
     const d = Math.hypot(dx, a.y - b.y);
     let t = (d / 30) * MOVE.ticksPer30px * MOVE.terrainMul[b.terrain];
-    if (!a.neighbors.includes(to)) t = t * MOVE.straitMul + MOVE.straitExtra; // переправа
-    if (army && army.men.inf + army.men.ranged === 0 && army.men.cav > 0) t *= MOVE.cavOnlyMul;
-    if (army) t /= 1 + this.mods(army.owner).speed;
+    if (!a.neighbors.includes(to)) t = t * MOVE.straitMul + MOVE.straitExtra; // переправа через пролив
+    else if (this.riverBetween(from, to)) t += MOVE.riverExtra; // переправа через реку
+    if (army) {
+      const men = army.men.inf + army.men.cav + army.men.ranged;
+      const rough = MOVE.roughTerrain.includes(b.terrain);
+      // конница/броня: одна конница быстрее на открытой местности, а в горах и джунглях тормозит армию
+      if (rough && men > 0 && army.men.cav / men >= MOVE.cavRoughShare) t *= MOVE.cavRoughMul;
+      else if (!rough && army.men.inf + army.men.ranged === 0 && army.men.cav > 0) t *= MOVE.cavOnlyMul;
+      t /= 1 + this.mods(army.owner).speed;
+    }
     return Math.max(MOVE.minTicks, Math.round(t));
   }
 
@@ -1470,6 +1477,14 @@ export class Simulation {
     return data;
   }
 
+  /** Сколько тиков армии осталось идти до конца пути (для интерфейса: «Марш → X, ≈ 2 мес.») */
+  etaTicks(a: Army): number {
+    if (!a.path.length) return 0;
+    let t = (1 - a.progress) * a.stepTicks;
+    for (let i = 1; i < a.path.length; i++) t += this.moveTicks(a, a.path[i - 1], a.path[i]);
+    return Math.round(t);
+  }
+
   snapshot(): Snapshot {
     let year = this.rawYear;
     if (this.startYear < 0 && year >= 0) year += 1; // нулевого года нет
@@ -1482,7 +1497,7 @@ export class Simulation {
     };
     return {
       tick: this.tick, year, season, speed: this.speed, paused: this.paused, countries, worldEra: this.worldEra, calRate: this.calRate,
-      armies: [...this.armies.values()].map((a) => ({ ...a, men: { ...a.men }, gen: { ...a.gen }, path: [...a.path] })),
+      armies: [...this.armies.values()].map((a) => ({ ...a, men: { ...a.men }, gen: { ...a.gen }, path: [...a.path], eta: a.path.length ? this.etaTicks(a) : undefined })),
       battles: [...this.battles.values()].map((b) => ({ ...b })),
       sieges: [...this.sieges.values()].map((s) => ({ ...s })),
       wars: this.wars.map((w) => ({ ...w })),
