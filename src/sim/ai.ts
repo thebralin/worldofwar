@@ -8,6 +8,7 @@ import { totalMen } from './battle';
 import type { Simulation } from './Simulation';
 import * as diplo from './diplomacy';
 import { aiNaval } from './naval';
+import { aiLanding } from './landingAI';
 import { aiAir } from './air';
 import { aiCities } from './cities';
 import { aiSettle, colonizeBlock, colonizeKind, queueSettle } from './colonies';
@@ -56,7 +57,9 @@ export function runAI(sim: Simulation) {
     if ((sim.tick + i * 3) % 12 === 0) { aiPeace(sim, cid); aiSettle(sim, cid); }
     if ((sim.tick + i) % THINK_EVERY !== 0) continue;
     think(sim, cid);
-    if ((sim.tick + i) % (THINK_EVERY * 4) === 0) aiNaval(sim, cid);
+    // десант (sim/landingAI.ts): порт сбора — флоты с транспортами там ждут армию
+    const port = (sim.tick + i) % (THINK_EVERY * 2) === 0 ? aiLanding(sim, cid) : null;
+    if ((sim.tick + i) % (THINK_EVERY * 4) === 0) aiNaval(sim, cid, port);
     if ((sim.tick + i) % (THINK_EVERY * 2) === 0) aiAir(sim, cid);
   }
 }
@@ -108,6 +111,8 @@ function think(sim: Simulation, cid: string) {
   if (c.gold < 0 && c.income.gold < 0) {
     const weakest = mine.filter((a) => !a.inBattle && sim.armies.has(a.id)).sort((x, y) => totalMen(x) - totalMen(y) || x.id - y.id)[0];
     if (weakest && mine.length > 1) sim.disband(cid, weakest.id);
+    // одна огромная армия на маленькую страну (обкатка: долг −5000 при одной армии в 20–30 тыс.) — распускаем половину
+    else if (weakest && totalMen(weakest) >= 1000) { const half = sim.split(cid, weakest.id, 'half'); if (half) sim.disband(cid, half.id); }
   }
 
   // ---- наём ----

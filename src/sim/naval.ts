@@ -402,7 +402,7 @@ export function mergeFleets(f: Fleet, g: Fleet) {
 
 // ---------------- ИИ ----------------
 /** Флот ИИ: строит корабли, в войну охотится на слабые флоты врага и блокирует его берег, в мир стоит в порту */
-export function aiNaval(sim: Simulation, cid: string) {
+export function aiNaval(sim: Simulation, cid: string, landingPort: number | null = null) {
   const c = sim.countries.get(cid)!;
   const coastal = [...sim.owners].filter(([p, o]) => o === cid && sim.isCity(p) && sim.prov(p).coastal && !sim.controllers.has(p)).map(([p]) => p);
   if (!coastal.length) return;
@@ -437,7 +437,10 @@ export function aiNaval(sim: Simulation, cid: string) {
   }
   for (const f of [...sim.fleets.values()].filter((x) => x.owner === cid)) {
     if (f.path.length || f.inBattle) continue;
-    if (f.morale < 0.6 || !enemies.length) {
+    // флот с транспортами ждёт десант в порту сбора (sim/landingAI.ts); пустые транспорты после высадки — домой
+    if (landingPort !== null && f.zone === landingPort && f.ships.transport > 0) continue;
+    if (landingPort !== null && f.ships.transport > 0 && !f.cargo.length && isSea(sim, f.zone)) { const home = pathHome(sim, f); if (home) setPath(sim, f, home); continue; }
+    if (f.morale < 0.6 || !enemies.length || warships(f) < 1e-9) { // одни транспорты в бой не ходят
       if (isSea(sim, f.zone)) { const home = pathHome(sim, f); if (home) setPath(sim, f, home); }
       continue;
     }
