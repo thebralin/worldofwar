@@ -5,6 +5,7 @@ import type { Game } from '../game/Game';
 import { BRANCHES, GENERATIONS, MOBILIZE, PER_UNIT, branchBlock, UNIT_CLASS_RU, UNIT_ICON, emptyMen, recruitOffer, sumMen } from '../data/units';
 import { UNIT_CLASSES, type Army, type Corps, type Snapshot, type UnitClass } from '../data/types';
 import { Flag, Icon } from './Icons';
+import { sumShips } from '../data/ships';
 import { CollapseBtn, collapsedClass } from './Collapse';
 import { corpsColor } from '../render/ArmyLayer';
 
@@ -228,7 +229,7 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
                 <span class="grow sb-name">⚓ {f.name}</span>
                 {f.inBattle ? <span class="small neg">бой</span> : f.path.length ? <span class="small k">в пути</span> : null}
                 {f.cargo.length > 0 && <span class="small k" title="Армий на борту">⛟{f.cargo.length}</span>}
-                <b class="num small">{f.ships.toFixed(1).replace('.0', '')} эск.</b>
+                <b class="num small">{sumShips(f.ships).toFixed(1).replace('.0', '')} эск.</b>
               </div>
             ))}
           </div>

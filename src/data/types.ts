@@ -1,4 +1,5 @@
 import type { Archetype, GovForm, HeirFocus } from './rulers';
+import type { ShipClass } from './ships';
 // Общие типы данных игры. Используются и в основном потоке, и в симуляции (Web Worker).
 
 export type Terrain =
@@ -154,9 +155,10 @@ export interface Fleet {
   id: number;
   owner: string;
   zone: number;
-  /** число эскадр (дробное после потерь) */
-  ships: number;
-  gen: number;
+  /** эскадр по типам (дробное после потерь) — фаза 4, data/ships.ts → SHIP_TYPES */
+  ships: Record<ShipClass, number>;
+  /** поколение каждого типа (дробное у смешанной эскадры) */
+  gen: Record<ShipClass, number>;
   morale: number;
   exp: number;
   path: number[];
@@ -171,7 +173,7 @@ export interface Fleet {
 }
 
 /** Эскадра на верфи */
-export interface ShipTraining { id: number; country: string; province: number; left: number; total: number; gen: number }
+export interface ShipTraining { id: number; country: string; province: number; left: number; total: number; gen: number; cls: ShipClass }
 
 /** Выборы в республике игрока: ждут выбора кандидата */
 export interface Election { country: string; candidates: Ruler[]; deadline: number }
@@ -536,7 +538,7 @@ export type ToSim =
   | { type: 'diploPreview'; requestId: number; country: string; target: string }
   | { type: 'answerPeace'; country: string; from: string; accept: boolean }
   | { type: 'forecast'; requestId: number; country: string; army: number; target: number }
-  | { type: 'buildShips'; country: string; province: number; count?: number }
+  | { type: 'buildShips'; country: string; province: number; count?: number; cls?: ShipClass }
   | { type: 'fleetMove'; country: string; fleet: number; target: number }
   | { type: 'fleetStop'; country: string; fleet: number }
   | { type: 'embark'; country: string; army: number; fleet: number }

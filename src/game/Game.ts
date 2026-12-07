@@ -2,6 +2,7 @@
 import { loadGame, loadScenario, type LoadedMap } from '../data/load';
 import { DEFAULT_SCENARIO, applyScenario, isScenarioId } from '../data/scenarios';
 import type { Army, CityFocus, CorpsOrder, Deal, DealPreview, DiploAction, DiploPreview, Fleet, Forecast, FromSim, GameEvent, ProposalKind, ProvinceDef, SaveGame, Snapshot, ToSim, UnitClass } from '../data/types';
+import type { ShipClass } from '../data/ships';
 import { putSave } from './saves';
 import { TECH_BY_ID } from '../data/tech';
 import { BUILDING_BY_ID } from '../data/buildings';
@@ -997,7 +998,7 @@ export class Game {
   }
   fleet(id: number) { return this.store.get().snapshot?.fleets.find((f) => f.id === id); }
   cmd(build: (me: string) => ToSim) { const me = this.store.get().player; if (me) this.send(build(me)); }
-  buildShips(province: number, count = 1) { this.cmd((me) => ({ type: 'buildShips', country: me, province, count })); }
+  buildShips(province: number, count = 1, cls: ShipClass = 'line') { this.cmd((me) => ({ type: 'buildShips', country: me, province, count, cls })); }
   fleetStop(fleet: number) { this.cmd((me) => ({ type: 'fleetStop', country: me, fleet })); }
   embark(army: number, fleet: number) { this.cmd((me) => ({ type: 'embark', country: me, army, fleet })); }
   unload(fleet: number) { this.cmd((me) => ({ type: 'unload', country: me, fleet })); }

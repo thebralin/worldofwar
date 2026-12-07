@@ -246,3 +246,9 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - **Детерминизм:** суммы людей по веткам складываются слева направо в порядке `UNIT_CLASSES` (`sumMen`, `menIn` в battle.ts) — так результаты совпадают с прежним кодом до бита.
 - Фаза 3: ветки `pike` (противодействие, `antiMounted`), `archer` (лучники, `mergeInto` → пехота III), `mountain` (горные, `startGen: 0` — открываются технологией). Контры в бою — `counterMul` в `sim/battle.ts` (`COMBAT.antiMounted*`, `mountain*`). Поколения страны = `gensFromTechs(techs)` (`data/tech.ts`, поля `unitGen` и `alsoGen` технологий). Закрытые/устаревшие ветки — `branchBlock`; `foldRetired` переносит устаревшие ветки шаблона в преемника. Тест — `tools/tests/units.ts`.
 
+## Типы кораблей (фаза 4, 2026-12-07)
+- `src/data/ships.ts` → `SHIP_TYPES: Record<ShipClass, ShipTypeDef>`: `gens` по уровню флота страны (null — тип ещё не существует), `moveMul`, `exposure`, `ai`, `icon`, `hint`. `SHIP_GENS` = поколения линейных (подписи уровня флота). Помощники: `perShip`, `emptyShips`, `sumShips`, `availShipGen(gen, res, cls)`, `shipStats(gen, cls)`, `shipGenDef`.
+- `Fleet.ships`/`Fleet.gen` — записи по типам; `ShipTraining.cls`; команда `buildShips` с `cls`.
+- `sim/naval.ts`: `capacity` (только транспорты), `fleetShips`, `warships`, `onlySubs`, `mergeFleets`, `blockades(sim, owner, fs)` (правило блокады), бой — `mixOf`/`strength`/`hit` с контрами (`NAVAL.antiSub`, `subVsTransport`, `subHunted`). Туман: `fog.ts` прячет флоты из одних подлодок (`subsSpotted`).
+- Тест — `tools/tests/ships.ts`.
+

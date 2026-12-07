@@ -139,7 +139,7 @@ export class SimRunner {
       case 'diploPreview': return { type: 'diploPreview', requestId: m.requestId, target: m.target, previews: sim.diploPreview(m.country, m.target) };
       case 'answerPeace': sim.answerPeace(m.country, m.from, m.accept); break;
       case 'forecast': return { type: 'forecast', requestId: m.requestId, forecast: sim.forecastAttack(m.country, m.army, m.target) };
-      case 'buildShips': sim.buildShips(m.country, m.province, m.count ?? 1); break;
+      case 'buildShips': sim.buildShips(m.country, m.province, m.count ?? 1, m.cls ?? 'line'); break;
       case 'fleetMove': sim.fleetMove(m.country, m.fleet, m.target); break;
       case 'fleetStop': sim.fleetStop(m.country, m.fleet); break;
       case 'embark': sim.embark(m.country, m.army, m.fleet); break;

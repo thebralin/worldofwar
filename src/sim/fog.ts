@@ -7,6 +7,7 @@
 import type { Snapshot } from '../data/types';
 import type { Simulation } from './Simulation';
 import { MOUNTED, sumMen } from '../data/units';
+import { onlySubs } from './naval';
 import * as diplo from './diplomacy';
 
 /** Страны, делящие поле зрения с country: она сама, союзники, вассалы, сюзерен */
@@ -61,7 +62,8 @@ export function filterSnapshot(sim: Simulation, snap: Snapshot, country: string)
   return {
     ...snap,
     armies,
-    fleets: snap.fleets.filter((f) => who.has(f.owner) || vis.has(f.zone)),
+    // подлодки (флот из одних подлодок) видны, только если рядом наши лёгкие корабли (фаза 4)
+    fleets: snap.fleets.filter((f) => who.has(f.owner) || (vis.has(f.zone) && (!onlySubs(f) || subsSpotted(sim, who, f.zone)))),
     battles: snap.battles.filter((b) => vis.has(b.province)).map((b) => ({ ...b, attackers: b.attackers.filter((x) => ids.has(x)), defenders: b.defenders.filter((x) => ids.has(x)) })),
     sieges: snap.sieges.filter((s) => who.has(s.country) || vis.has(s.province)),
     training: snap.training.filter((t) => t.country === country),
@@ -69,3 +71,11 @@ export function filterSnapshot(sim: Simulation, snap: Snapshot, country: string)
     corps: snap.corps.filter((k) => who.has(k.owner)),
   };
 }
+
+/** Видят ли страны who подлодки в зоне: там или в соседней зоне есть их лёгкие корабли */
+function subsSpotted(sim: Simulation, who: Set<string>, zone: number): boolean {
+  const near = new Set([zone, ...sim.prov(zone).neighbors]);
+  for (const f of sim.fleets.values()) if (who.has(f.owner) && f.ships.light > 0.05 && near.has(f.zone)) return true;
+  return false;
+}
+

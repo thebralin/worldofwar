@@ -10,7 +10,7 @@ import {
   type Construction, type DiploAction, type DiploPreview, type ProposalKind, type SaveGame, type Treaty, type Scenario, type Siege, type Snapshot, type Training, type UnitClass, type War,
   type Election, type Fleet, type ShipTraining, type Corps, type CityFocus, type Deal, type Resource, type Conference, type DivTemplate,
 } from '../data/types';
-import { NAVAL } from '../data/ships';
+import { NAVAL, perShip, shipStats, type ShipClass } from '../data/ships';
 import { RULER, type GovForm, type HeirFocus } from '../data/rulers';
 import { battleRound, factors, forecast, rollLuck, totalMen, type SideBonus } from './battle';
 import { findPath } from './path';
@@ -939,7 +939,7 @@ export class Simulation {
   // ---------------- флот и правители: команды ----------------
   /** Армия погибла (или разбита — destroyed=false): правитель во главе может погибнуть */
   onArmyLost(armyId: number, destroyed: boolean) { rulers.onArmyLost(this, armyId, destroyed); }
-  buildShips(country: string, pid: number, count = 1) { return naval.buildShips(this, country, pid, count); }
+  buildShips(country: string, pid: number, count = 1, cls: ShipClass = 'line') { return naval.buildShips(this, country, pid, count, cls); }
   fleetMove(country: string, fleet: number, target: number) { return naval.orderFleet(this, country, fleet, target); }
   fleetStop(country: string, fleet: number) { const f = this.fleets.get(fleet); if (f && f.owner === country && !f.inBattle) { f.path = []; f.progress = 0; f.landAt = 0; } }
   embark(country: string, army: number, fleet: number) { return naval.embark(this, country, army, fleet); }
@@ -1255,8 +1255,20 @@ export class Simulation {
     sim.coalitions = new Map((d.coalitions ?? []).map(([k, v]) => [k, new Set(v)]));
     sim.giftUntil = new Map(d.giftUntil ?? []);
     sim.fleets = new Map((d.fleets ?? []).map((f) => [f.id, f]));
+    // флот до типов кораблей (фаза 4, 2026-12-07): число эскадр → линейные; если на борту армии — им хватает транспортов
+    for (const f of sim.fleets.values()) {
+      const old = f as unknown as { ships: number | Record<ShipClass, number>; gen: number | Record<ShipClass, number> };
+      if (typeof old.ships === 'number') {
+        const n = old.ships, g = typeof old.gen === 'number' ? old.gen : 1;
+        f.ships = perShip((c) => (c === 'line' ? n : 0)); f.gen = perShip(() => g);
+        const men = f.cargo.reduce((s, a) => s + sumMen(a.men), 0);
+        if (men > 0) f.ships.transport = Math.ceil(men / shipStats(g, 'transport').capacity);
+      } else { f.ships = perShip((c) => (old.ships as Record<ShipClass, number>)[c] ?? 0); f.gen = perShip((c) => (old.gen as Record<ShipClass, number>)[c] ?? 1); }
+      for (const a of f.cargo) { a.men = fillClasses(a.men, 0); a.gen = fillClasses(a.gen, 1); }
+    }
     sim.fleetCounter = new Map(d.fleetCounter ?? []);
     sim.shipTraining = d.shipTraining ?? [];
+    for (const t of sim.shipTraining) t.cls ??= 'line'; // верфи до типов кораблей строили линейные
     sim.nextFleetId = d.navalIds?.fleet ?? 1; sim.nextShipTrainingId = d.navalIds?.ship ?? 1;
     sim.blockaded = new Set(d.blockaded ?? []);
     sim.navalLosses = new Map(d.navalLosses ?? []);

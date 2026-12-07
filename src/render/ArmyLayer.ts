@@ -2,6 +2,7 @@ import type { Camera } from './Camera';
 import { UNIT_CLASSES, type Army, type Battle, type Corps, type Fleet, type ProvinceDef, type Siege, type UnitClass } from '../data/types';
 import { drawFlag, flagDesign } from '../ui/flags';
 import { PER_UNIT, UNIT_ICON, perClass, sumMen } from '../data/units';
+import { sumShips } from '../data/ships';
 
 // Иконки классов войск (те же контуры, что в интерфейсе), рисуются на плашке армии
 // по имени иконки ветки (BRANCHES[ветка].icon)
@@ -472,7 +473,8 @@ export class ArmyLayer {
         this.hits.push({ id: -f.id, x: sx - r - 4, y: sy - r - 4, w: 2 * r + 8, h: 2 * r + 8 });
         continue;
       }
-      const ships = f.ships >= 1 ? String(Math.round(f.ships)) : f.ships.toFixed(1).replace('.', ',');
+      const total = sumShips(f.ships);
+      const ships = total >= 1 ? String(Math.round(total)) : total.toFixed(1).replace('.', ',');
       const men = f.cargo.reduce((t, a) => t + sumMen(a.men), 0);
       const menT = men > 0 ? `${Math.round(men / 1000)}т` : '';
       const iconS = 14 * S, fw = 22 * S, fh = 15 * S;

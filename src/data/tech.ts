@@ -82,7 +82,7 @@ export const TECHS: TechDef[] = [
   { id: 'diplomacy', era: 1, branch: 'state', name: 'Дипломатия', desc: 'Союзы и вассалитет', cost: 360, req: ['writing'], feature: 'diplomacy' },
 
   // ---------- Эпоха II: Средневековье ----------
-  { id: 'galleys', era: 2, branch: 'military', name: 'Корабельное дело', desc: 'Флот II — Галеры', cost: 1380, shipGen: 2 },
+  { id: 'galleys', era: 2, branch: 'military', name: 'Корабельное дело', desc: 'Флот II: Галеры, Дромоны, Когги', cost: 1380, shipGen: 2 },
   { id: 'plate', era: 2, branch: 'military', name: 'Латы', desc: 'Пехота II поколения — Латники (нужно железо, без него — Легионеры); Пикинёры; Арбалетчики (нужно дерево)', cost: 1320, unitGen: { cls: 'inf', gen: 2 }, alsoGen: [{ cls: 'pike', gen: 2 }, { cls: 'archer', gen: 2 }] },
   { id: 'chivalry', era: 2, branch: 'military', name: 'Рыцарство', desc: 'Конница II поколения — Рыцари (нужны лошади)', cost: 1560, req: ['plate'], unitGen: { cls: 'cav', gen: 2 } },
   { id: 'trebuchet', era: 2, branch: 'military', name: 'Требушет', desc: 'Дальний удар II поколения — Требушеты (нужно дерево), осада +20%', cost: 1440, unitGen: { cls: 'ranged', gen: 2 }, mods: { siegeSpeed: 0.2 } },
@@ -106,7 +106,7 @@ export const TECHS: TechDef[] = [
   { id: 'standing_army', era: 3, branch: 'state', name: 'Регулярная армия', desc: 'Обучение на 30% быстрее, Казармы → Военная академия', cost: 3600, req: ['absolutism'], mods: { trainSpeed: 0.3 }, building: 'academy' },
 
   { id: 'colonization', era: 3, branch: 'economy', name: 'Колонизация', desc: 'Колонии на дальних ничейных землях (армией): 50% золота и производства, без людских ресурсов; +1 провинция осваивается одновременно', cost: 3300 },
-  { id: 'galleons', era: 3, branch: 'military', name: 'Галеоны', desc: 'Флот III — Галеоны (нужно дерево)', cost: 3500, shipGen: 3 },
+  { id: 'galleons', era: 3, branch: 'military', name: 'Галеоны', desc: 'Флот III: Галеоны и Фрегаты (нужно дерево), Флейты', cost: 3500, shipGen: 3 },
 
   // ---------- Эпоха IV: Индустриальная ----------
   { id: 'rifles', era: 4, branch: 'military', name: 'Нарезное оружие', desc: 'Пехота IV — Стрелки; Пулемётные команды против конницы', cost: 7600, unitGen: { cls: 'inf', gen: 4 }, alsoGen: [{ cls: 'pike', gen: 4 }] },
@@ -121,7 +121,7 @@ export const TECHS: TechDef[] = [
   { id: 'conscription', era: 4, branch: 'state', name: 'Всеобщая воинская повинность', desc: '+50% людских ресурсов', cost: 7400, mods: { manpower: 0.5 } },
   { id: 'nationalism', era: 4, branch: 'state', name: 'Национализм', desc: 'Мораль восстанавливается на 30% быстрее, +10% обороны', cost: 7800, req: ['conscription'], mods: { morale: 0.3, defense: 0.1 } },
 
-  { id: 'ironclads', era: 4, branch: 'military', name: 'Броненосцы', desc: 'Флот IV — Броненосцы (нужно железо)', cost: 7800, req: ['steam'], shipGen: 4 },
+  { id: 'ironclads', era: 4, branch: 'military', name: 'Броненосцы', desc: 'Флот IV: Броненосцы и Крейсеры (нужно железо), Пароходы; первые подводные лодки', cost: 7800, req: ['steam'], shipGen: 4 },
   { id: 'constitution', era: 4, branch: 'state', name: 'Конституция', desc: 'Можно сменить форму правления: республика или диктатура', cost: 7600, req: ['nationalism'], feature: 'constitution' },
 
   // ---------- Эпоха V: Мировые войны ----------
@@ -136,7 +136,7 @@ export const TECHS: TechDef[] = [
   { id: 'total_war', era: 5, branch: 'state', name: 'Тотальная мобилизация', desc: '+50% людских ресурсов, обучение на 30% быстрее', cost: 16000, mods: { manpower: 0.5, trainSpeed: 0.3 } },
   { id: 'motorization', era: 5, branch: 'state', name: 'Моторизация', desc: 'Армии на 25% быстрее', cost: 16500, req: ['total_war'], mods: { speed: 0.25 } },
 
-  { id: 'dreadnoughts', era: 5, branch: 'military', name: 'Линкоры', desc: 'Флот V — Линкоры (нужна нефть)', cost: 16500, shipGen: 5 },
+  { id: 'dreadnoughts', era: 5, branch: 'military', name: 'Линкоры', desc: 'Флот V: Линкоры (нужна нефть), Эсминцы, Подлодки; Авианосцы (нужна нефть)', cost: 16500, shipGen: 5 },
 
   // ---------- Эпоха VI: Современность ----------
   { id: 'mechanized', era: 6, branch: 'military', name: 'Механизированные войска', desc: 'Пехота VI — Мотопехота (нужна нефть, без неё — Пехота); ПТРК; Горный спецназ (если изучены горные войска)', cost: 33000, unitGen: { cls: 'inf', gen: 6 }, alsoGen: [{ cls: 'pike', gen: 6 }, { cls: 'mountain', gen: 3, ifOpen: true }] },
@@ -146,7 +146,7 @@ export const TECHS: TechDef[] = [
   { id: 'computers', era: 6, branch: 'economy', name: 'Компьютеры', desc: '+30% науки, +10% производства', cost: 32000, mods: { science: 0.3, production: 0.1 } },
   { id: 'globalization', era: 6, branch: 'economy', name: 'Глобализация', desc: '+30% золота, +1 слот построек во всех городах', cost: 35000, req: ['computers'], mods: { gold: 0.3, citySlots: 1 } },
   { id: 'healthcare', era: 6, branch: 'society', name: 'Современная медицина', desc: '+30% людских ресурсов, мораль восстанавливается на 30% быстрее', cost: 33000, mods: { manpower: 0.3, morale: 0.3 } },
-  { id: 'missile_fleet', era: 6, branch: 'military', name: 'Ракетный флот', desc: 'Флот VI — Ракетный флот (нужна нефть)', cost: 34000, shipGen: 6 },
+  { id: 'missile_fleet', era: 6, branch: 'military', name: 'Ракетный флот', desc: 'Флот VI: Ракетные крейсеры (нужна нефть), Фрегаты УРО, Атомные подлодки и авианосцы', cost: 34000, shipGen: 6 },
   { id: 'professional', era: 6, branch: 'state', name: 'Профессиональная армия', desc: '−25% содержания армий, +10% обороны', cost: 34000, mods: { upkeep: -0.25, defense: 0.1 } },
 ];
 
