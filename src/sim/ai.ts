@@ -19,6 +19,8 @@ import { supplyLimit } from './supply';
 
 /** Через сколько лет после старта ИИ начинает сам объявлять войны */
 const WAR_GRACE_YEARS = 3;
+/** Пакт о ненападении между двумя ИИ истекает через столько лет (обкатка: к поздним эпохам пакты закрывали почти все границы и войны прекращались) */
+const AI_PACT_YEARS = 25;
 
 const THINK_EVERY = 6;
 
@@ -163,6 +165,8 @@ function think(sim: Simulation, cid: string) {
   for (const a of armies) {
     if (a.inBattle || a.path.length) continue;
     if (atWar && corpsOf(sim, a.id)) continue; // этой армией командует фронт
+    // отбиваем у мятежников свою провинцию — стоим до конца осады
+    if (sim.owners.get(a.province) === cid && sim.controller(a.province) === REBELS) continue;
     if (!atWar && c.gold > 250 && !sim.upgradeBlock(cid, a.id)) sim.upgrade(cid, a.id);
     // маленькие отряды сначала собираются у столицы
     if (atWar && totalMen(a) < 2500 && armies.length > 1) {
@@ -199,6 +203,9 @@ function think(sim: Simulation, cid: string) {
       // 2) освободить свою оккупированную землю
       const lost = area.filter((p) => sim.owners.get(p) === cid && sim.controllers.has(p) && !sim.armiesAt(p).some((o) => enemies.includes(o.owner)));
       if (lost.length) { sim.orderMove(cid, a.id, lost[0], true); continue; }
+      // стоим на вражеской провинции — идёт осада, не бросаем её ради соседней (обкатка: армии ходили туда-сюда между двумя целями)
+      const here = sim.controller(a.province);
+      if (here !== null && enemies.includes(here)) continue;
       // 3) занять вражескую провинцию без защиты
       const targets = area.filter((p) => {
         const ctrl = sim.controller(p);
@@ -209,6 +216,8 @@ function think(sim: Simulation, cid: string) {
         // цели в пределах 6 шагов — длинный обходной поиск не нужен
         for (const t of targets.slice(0, 4)) if (sim.orderMove(cid, a.id, t, true, 250)) break;
       }
+      // делать рядом нечего, а стоим на ничейной/вставшей осаде — домой (обкатка: армии годами стояли на неосваиваемой земле)
+      if (!a.path.length && a.province !== cap && (sim.controller(a.province) === null || sim.sieges.get(a.province)?.note)) goHome(sim, cid, a, cap);
       continue;
     }
 
@@ -220,12 +229,27 @@ function think(sim: Simulation, cid: string) {
       // освоение встало (нет денег, нужна технология, земля стала «соседней») — сразу домой, а не стоять годами (обкатка 2026-12-08)
       const kind = colonizeKind(sim, cid, a.province);
       if (kind === 'expand' || kind === 'colony') queueSettle(sim, cid, [a.province]);
-      sim.orderMove(cid, a.id, cap, true);
+      goHome(sim, cid, a, cap);
     } else if (a.province !== cap && sim.controller(a.province) === cid && sim.rng.chance(0.02)) {
       // своя земля — домой
       sim.orderMove(cid, a.id, cap, true);
     }
   }
+}
+
+/**
+ * Армия возвращается к столице. Если дороги домой нет совсем (проход закрыли чужие границы),
+ * а стоит она не на своей земле — распускается: иначе годами висит на чужбине и ест содержание (обкатка 2026-12-08).
+ */
+function goHome(sim: Simulation, cid: string, a: Army, cap: number) {
+  if (sim.orderMove(cid, a.id, cap, true) || sim.orderMove(cid, a.id, cap, false)) return;
+  if (!a.inBattle && sim.owners.get(a.province) !== cid) sim.disband(cid, a.id);
+}
+
+/** Армия подавляет мятеж: стоит на своей провинции, занятой мятежниками, или идёт к ней (корпуса её не забирают) */
+function onRebelDuty(sim: Simulation, cid: string, a: Army): boolean {
+  const p = a.path.length ? a.path[a.path.length - 1] : a.province;
+  return sim.owners.get(p) === cid && (sim.controller(p) === REBELS || sim.armiesAt(p).some((o) => o.owner === REBELS));
 }
 
 /** Подавление бунтов: на каждую армию мятежников (и занятую ими провинцию) — ближайшая наша армия, сильнее их в 1,3 раза */
@@ -234,7 +258,11 @@ function huntRebels(sim: Simulation, cid: string) {
   for (const a of sim.armies.values()) if (a.owner === REBELS && sim.owners.get(a.province) === cid) targets.push({ p: a.province, s: strength([a]) });
   for (const [p, c] of sim.controllers) if (c === REBELS && sim.owners.get(p) === cid && !targets.some((t) => t.p === p)) targets.push({ p, s: 0 });
   targets.sort((x, y) => y.s - x.s || x.p - y.p);
+  // армии, уже занятые подавлением (стоят на цели или идут к ней), не перебрасываются — иначе пинг-понг между двумя
+  // занятыми мятежниками провинциями, и ни одну не отбивают (обкатка 2026-12-08)
+  const tp = new Set(targets.map((t) => t.p));
   const used = new Set<number>();
+  for (const a of sim.armies.values()) if (a.owner === cid && (tp.has(a.province) || tp.has(a.path[a.path.length - 1]))) used.add(a.id);
   for (const t of targets) {
     // уже кто-то идёт туда
     if ([...sim.armies.values()].some((a) => a.owner === cid && (a.province === t.p || a.path[a.path.length - 1] === t.p))) continue;
@@ -248,6 +276,7 @@ function huntRebels(sim: Simulation, cid: string) {
     used.add(best.id);
     const k = corpsOf(sim, best.id);
     if (k) k.armies = k.armies.filter((id) => id !== best!.id); // из корпуса — на подавление
+    best.joinTo = undefined; // и без «идти на соединение» — иначе по прибытии уведут обратно
     sim.orderMove(cid, best.id, t.p, false, 400);
   }
 }
@@ -290,7 +319,7 @@ function aiFronts(sim: Simulation, cid: string, enemies: string[]) {
     return best;
   };
   for (const a of [...sim.armies.values()]) {
-    if (a.owner !== cid || totalMen(a) < CORPS.aiMinArmy || corpsOf(sim, a.id)) continue;
+    if (a.owner !== cid || totalMen(a) < CORPS.aiMinArmy || corpsOf(sim, a.id) || onRebelDuty(sim, cid, a)) continue;
     const e = nearestFront(a.province);
     if (!e) continue;
     let k = byEnemy.get(e);
@@ -315,6 +344,11 @@ function yearlyDiplomacy(sim: Simulation, cid: string) {
   const c = sim.countries.get(cid)!;
   const nbs = diplo.neighborsOf(sim, cid);
   const myPower = diplo.power(sim, cid);
+  // истечение старых пактов между ИИ (договоры с игроком-человеком не трогаем)
+  const pactEnd = sim.tick - AI_PACT_YEARS * sim.ticksPerYear;
+  if (sim.treaties.some((t) => t.kind === 'pact' && t.since <= pactEnd && (t.a === cid || t.b === cid))) {
+    sim.treaties = sim.treaties.filter((t) => !(t.kind === 'pact' && t.since <= pactEnd && (t.a === cid || t.b === cid) && !sim.players.has(t.a) && !sim.players.has(t.b)));
+  }
   for (const n of nbs) {
     if (!sim.countries.get(n)?.alive || sim.atWar(cid, n)) continue;
     const op = diplo.opinion(sim, cid, n, nbs);
@@ -326,6 +360,8 @@ function yearlyDiplomacy(sim: Simulation, cid: string) {
       if (human) { if (sim.rng.chance(0.25)) diplo.act(sim, cid, n, action); return true; }
       // встречное согласие ИИ: проверяем и с другой стороны
       if (!diplo.evaluate(sim, n, cid, action).accept) return false;
+      // сильный сосед не обещает ненападения тому, кого сам присматривает как добычу
+      if (action === 'pact' && diplo.power(sim, n) >= myPower * 1.7 && sim.rng.chance(0.7)) return false;
       diplo.act(sim, cid, n, action);
       return true;
     };

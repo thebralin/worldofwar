@@ -1450,6 +1450,11 @@ export class Simulation {
       const list = this.buildings.get(pid) ?? [];
       const base = BUILDING_BY_ID.get(k.building)?.upgradeOf;
       const at = base ? list.indexOf(base) : -1;
+      // город уменьшился, пока шла стройка (обкатка: постройки вставали сверх мест) — новое здание не встаёт
+      if (at < 0 && list.length >= this.slots(pid)) {
+        this.events.push({ kind: 'cannotRecruit', owner: own, reason: `${this.prov(pid).name}: стройка остановлена — в городе не осталось мест` });
+        continue;
+      }
       if (at >= 0) list[at] = k.building; else list.push(k.building);
       this.buildings.set(pid, list);
       this.events.push({ kind: 'built', country: own, province: pid, building: k.building });

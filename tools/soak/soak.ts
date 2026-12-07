@@ -9,6 +9,7 @@ import { filterSnapshot } from '../../src/sim/fog';
 import { UNIT_CLASSES, type MapData, type SaveGame, type Scenario } from '../../src/data/types';
 import { SHIP_CLASSES } from '../../src/data/ships';
 import { BUILDING_BY_ID } from '../../src/data/buildings';
+import { corpsOf } from '../../src/sim/command';
 
 const [scenarioId = '264bc', seedArg = '1', yearsArg = '300', out = 'soak.json'] = process.argv.slice(2);
 const seed = +seedArg, years = +yearsArg;
@@ -136,6 +137,8 @@ function checkInvariants() {
   for (const [pid, sg] of sim.sieges) {
     const s = siegeStill.get(pid);
     if (!s || s.progress !== sg.progress) siegeStill.set(pid, { progress: sg.progress, since: sim.tick });
+    // армия фронтового корпуса на ничейной земле — это держание линии, а не застревание
+    else if (sim.tick - s.since > 96 && sg.note && sim.armiesAt(pid).some((a) => corpsOf(sim, a.id))) s.since = sim.tick;
     else if (sim.tick - s.since > 96) { issue('осада без прогресса 2+ года', `${sg.country} в ${sim.prov(pid).name}${sg.note ? ` (${sg.note})` : ''}`); s.since = sim.tick; }
   }
   for (const pid of siegeStill.keys()) if (!sim.sieges.has(pid)) siegeStill.delete(pid);

@@ -141,6 +141,8 @@ function cover(opts: { romeSup: number; carFig?: number; carAA?: boolean }): { c
   const sim = newSim();
   for (const c of sim.countries.values()) { for (const t of ['balloons', 'aviation']) if (!c.techs.includes(t)) c.techs.push(t); c.airGen = 2; c.gold += 3000; c.production += 1500; }
   sim.recomputeIncome();
+  // война объявляется явно: проверяем авиацию на войне, а не то, начнут ли ИИ войну за 4 года
+  sim.declareWar('rome', 'carthage');
   let built = 0, missions = 0;
   for (let t = 0; t < 48 * 4; t++) {
     sim.step(); sim.events = [];
