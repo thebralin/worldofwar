@@ -82,6 +82,22 @@
       ],
       "mood": "war",
       "title": "Фронт"
+    },
+    {
+      "file": "music/e6-peace-1.mp3",
+      "eras": [
+        6
+      ],
+      "mood": "peace",
+      "title": "Глобальный мир"
+    },
+    {
+      "file": "music/e6-war-1.mp3",
+      "eras": [
+        6
+      ],
+      "mood": "war",
+      "title": "Холодный расчёт"
     }
   ]
 }
