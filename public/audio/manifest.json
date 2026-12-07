@@ -1,0 +1,87 @@
+{
+  "sfx": {},
+  "music": [
+    {
+      "file": "music/e1-peace-1.mp3",
+      "eras": [
+        1
+      ],
+      "mood": "peace",
+      "title": "Мраморный форум"
+    },
+    {
+      "file": "music/e1-peace-2.mp3",
+      "eras": [
+        1
+      ],
+      "mood": "peace",
+      "title": "Дороги империи"
+    },
+    {
+      "file": "music/e1-war-1.mp3",
+      "eras": [
+        1,
+        2
+      ],
+      "mood": "war",
+      "title": "Легионы"
+    },
+    {
+      "file": "music/e2-peace-1.mp3",
+      "eras": [
+        2
+      ],
+      "mood": "peace",
+      "title": "Хроники королевства"
+    },
+    {
+      "file": "music/e2-peace-2.mp3",
+      "eras": [
+        2
+      ],
+      "mood": "peace",
+      "title": "Монастырь"
+    },
+    {
+      "file": "music/e3-peace-1.mp3",
+      "eras": [
+        3
+      ],
+      "mood": "peace",
+      "title": "Эпоха открытий"
+    },
+    {
+      "file": "music/e3-war-1.mp3",
+      "eras": [
+        3,
+        4
+      ],
+      "mood": "war",
+      "title": "Линейная пехота"
+    },
+    {
+      "file": "music/e4-peace-1.mp3",
+      "eras": [
+        4
+      ],
+      "mood": "peace",
+      "title": "Век пара"
+    },
+    {
+      "file": "music/e5-peace-1.mp3",
+      "eras": [
+        5
+      ],
+      "mood": "peace",
+      "title": "Между войнами"
+    },
+    {
+      "file": "music/e5-war-1.mp3",
+      "eras": [
+        5
+      ],
+      "mood": "war",
+      "title": "Фронт"
+    }
+  ]
+}
