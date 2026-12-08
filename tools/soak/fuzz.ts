@@ -158,7 +158,7 @@ function check() {
     for (const k of UNIT_CLASSES) { const v = a.men[k]; if (bad(v) || v < -1e-6) { issue('люди армии NaN/отрицательные', `${a.owner} ${a.name} ${k}=${v}`); break; } }
     if (bad(a.morale) || bad(a.progress)) issue('мораль/прогресс армии NaN', `${a.owner} ${a.name}`);
     if (!sim.countries.get(a.owner)?.alive && a.owner !== 'rebels') issue('армия мёртвой страны', `${a.owner} ${a.name}`);
-    const aboard = [...sim.fleets.values()].some((f) => f.cargo.includes(a.id));
+    const aboard = [...sim.fleets.values()].some((f) => f.cargo.some((x) => x.id === a.id));
     if (!aboard && (a.province < 1 || a.province > L)) issue('армия не на суше', `${a.owner} ${a.name} в ${a.province}`);
     if (a.path.some((p) => !Number.isInteger(p) || p < 1 || p > sim.map.provinces.length)) issue('мусор в пути армии', `${a.owner} ${a.name} ${a.path.join('>')}`);
   }
@@ -166,7 +166,7 @@ function check() {
   // корпуса чистятся от погибших армий раз в CORPS.thinkEvery тиков — тревога, только если ссылка висит две проверки подряд
   const stale = new Set<string>();
   for (const k of sim.corps.values()) for (const id of k.armies) {
-    const a = sim.armies.get(id), aboard = [...sim.fleets.values()].some((f) => f.cargo.includes(id));
+    const a = sim.armies.get(id), aboard = [...sim.fleets.values()].some((f) => f.cargo.some((x) => x.id === id));
     if (!a && !aboard) { stale.add(`${k.id}:${id}`); if (staleBefore.has(`${k.id}:${id}`)) issue('корпус со ссылкой на пропавшую армию', `${k.owner} ${k.name} #${id}`); }
     else if (a && a.owner !== k.owner) issue('чужая армия в корпусе', `${k.owner} ${k.name} ← ${a.owner}`);
   }

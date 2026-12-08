@@ -1009,12 +1009,30 @@ export class Simulation {
     runAI(this);
   }
 
+  /**
+   * ИИ не входит в провинцию, где враг больше чем вдвое сильнее (считая наши армии, идущие туда же из той же
+   * провинции, и уже стоящие там), — армия останавливается перед ней. Обкатка 2026-12-08: четверть боёв ИИ
+   * начинал с перевесом врага больше 2× и выигрывал из них 2% — враг подходил, пока армия шла по приказу,
+   * отданному при другом раскладе (треть всех потерь нападающих). Игрок ходит, куда велел.
+   */
+  private aiBalks(a: Army, next: number): boolean {
+    if (this.players.has(a.owner) || a.owner === REBELS) return false;
+    const str = (x: Army) => totalMen(x) * (0.5 + 0.5 * x.morale);
+    let foe = 0, ours = 0;
+    for (const o of this.armies.values()) {
+      if (o.province === next) { if (this.atWar(o.owner, a.owner)) foe += str(o); else if (o.owner === a.owner) ours += str(o); }
+      else if (o.owner === a.owner && o.province === a.province && !o.inBattle && o.path[0] === next) ours += str(o);
+    }
+    return foe > 0 && foe > 2 * ours;
+  }
+
   private moveArmies() {
     for (const a of this.armies.values()) {
       if (a.inBattle || !a.path.length) continue;
       const next = a.path[0];
       if (!this.canEnter(a.owner, next)) { a.path = []; a.progress = 0; continue; }
       a.progress += 1 / Math.max(1, a.stepTicks);
+      if (a.progress >= 1 - 1e-9 && this.aiBalks(a, next)) { a.path = []; a.progress = 0; continue; }
       if (a.progress >= 1 - 1e-9) { // 6 × (1/6) = 0,9999… — без допуска переход откладывался на тик (обкатка 2026-12-08)
         a.crossed = !this.prov(a.province).neighbors.includes(next);
         if (this.riverBetween(a.province, next)) a.river = true; else delete a.river;
