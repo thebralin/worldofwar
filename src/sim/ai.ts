@@ -175,10 +175,11 @@ function think(sim: Simulation, cid: string) {
     if (!atWar && c.gold > 250 && !sim.upgradeBlock(cid, a.id)) sim.upgrade(cid, a.id);
     // маленькие отряды сначала собираются у столицы
     if (atWar && totalMen(a) < 2500 && armies.length > 1) {
-      if (a.province !== cap) sim.orderMove(cid, a.id, cap, true);
+      // goHome: нет безопасного пути — прямой, нет никакого — распуск (обкатка: отряд годами стоял в Сахаре)
+      if (a.province !== cap) goHome(sim, cid, a, cap);
       continue;
     }
-    if (a.morale < 0.45) { if (a.province !== cap) sim.orderMove(cid, a.id, cap, true); continue; }
+    if (a.morale < 0.45) { if (a.province !== cap) goHome(sim, cid, a, cap); continue; }
 
     if (atWar) {
       const area = nearby(sim, a.province, 6);
