@@ -189,6 +189,7 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
         </span>
       </div>
       <div class="sb-body">
+        <button class="sb-idle" title="По очереди выбирает армии без дела (не в корпусе) и показывает их на карте" onClick={() => game.nextIdle()}>Следующая свободная армия ›</button>
         {corpsList.length === 0 && <div class="k small sb-pad">Корпусов нет. Выделите армии ({game.store.get().touch ? '«Рамка» или «+ в группу»' : 'Shift+рамка'}) и нажмите «Создать корпус».</div>}
         {corpsList.map((k) => {
           const list = k.armies.map((id) => byId.get(id)).filter((a): a is Army => !!a);

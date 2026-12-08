@@ -556,14 +556,13 @@ html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: 
 
 /* телефон: армия, флот, группа и провинция — один лист справа во всю высоту (карта слева видна, цель приказа под рукой) */
 #ui.touch > .side, #ui.touch.sb-open > .side, #ui.touch > .province, #ui.touch > .province.tabbed {
-  left: auto; right: 0; top: 0; bottom: 0; width: 310px; max-height: none; --ph: var(--vh);
+  left: auto; right: 0; top: 56px; bottom: 0; width: 310px; max-height: none; --ph: calc(var(--vh) - 56px);
   overflow-y: auto; border-top: none; border-right: none; border-bottom: none; z-index: 6; }
 #ui.touch > .province.tabbed { display: flex; flex-direction: column; overflow: hidden; }
-#ui.touch > .side.collapsed, #ui.touch > .province.collapsed { top: auto; bottom: auto; top: 56px; }
+#ui.touch > .side.collapsed, #ui.touch > .province.collapsed { bottom: auto; }
 /* пока открыт лист, список армий не нужен (он во весь экран по кнопке «Армия»), нижнее меню и цель приказа — левее листа */
 #ui.touch:has(> .side, > .province) > .sidebar { display: none; }
 #ui.touch:has(> .side, > .province) > .menu, #ui.touch:has(> .side, > .province) > .aim-bar { left: calc((var(--vw) - 310px) / 2); }
-#ui.touch:has(> .side, > .province) > .time { right: 318px; }
 #ui.touch:has(> .side, > .province) > .toasts { right: 318px; }
 
 /* низкий экран (телефон лёжа): главное меню прокручивается, а не обрезается сверху */
@@ -577,8 +576,7 @@ html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: 
 #ui.touch .notices { left: 8px; top: 56px; transform: none; width: min(340px, calc(var(--vw) - 340px)); max-height: calc(var(--vh) - 70px); overflow-y: auto; z-index: 7; }
 #ui.touch .notice { padding: 6px 4px 6px 10px; }
 /* телефон: список армий и корпусов («Армия») — лист справа во всю высоту */
-#ui.touch > .sidebar { right: 0; top: 0; bottom: 0; width: 310px; max-height: none; border-top: none; border-right: none; border-bottom: none; z-index: 6; }
-#ui.touch:has(> .sidebar) > .time { right: 318px; }
+#ui.touch > .sidebar { right: 0; top: 56px; bottom: 0; width: 310px; max-height: none; border-top: none; border-right: none; border-bottom: none; z-index: 6; }
 #ui.touch .sb-army { min-height: 36px; }
 /* вырез камеры сбоку (телефон лёжа): панели у краёв отступают */
 #ui.touch .topleft, #ui.touch .touch-tools { margin-left: env(safe-area-inset-left, 0px); }
@@ -587,3 +585,7 @@ html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: 
 #ui.touch:has(> .modal-bg) > :is(.side, .province, .sidebar, .touch-tools, .aim-bar) { display: none; }
 #ui.touch:has(> .modal-bg) > :is(.time, .toasts) { right: 8px; }
 #ui.touch:has(> .modal-bg) > .menu { left: 50%; }
+#ui.touch.sb-open:has(> .side) > .notices { left: 8px; width: min(340px, calc(var(--vw) - 340px)); }
+.sb-idle { display: block; width: 100%; text-align: left; padding: 5px 10px; background: transparent; border: none; border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: var(--accent); font-size: 12px; cursor: pointer; }
+.sb-idle:hover { background: rgba(255, 255, 255, 0.05); }
+#ui.touch .sb-idle { padding: 10px; font-size: 14px; }
