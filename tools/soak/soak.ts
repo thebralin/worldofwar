@@ -51,6 +51,17 @@ const battleMix = new Map<number, BattleRec>();
 const battles: BattleRec[] = [];
 // застрявшие армии и осады
 const armyStill = new Map<number, { prov: number; since: number }>();
+// по тикам: последняя провинция, тик последнего перехода и боя каждой армии (проверка раз в 12 тиков иначе
+// не видит армию, которая ходит туда-сюда ровно с этим периодом — обкатка, раунд 8)
+const armyLast = new Map<number, { prov: number; movedAt: number; battleAt: number }>();
+function trackArmies() {
+  for (const a of sim.armies.values()) {
+    const l = armyLast.get(a.id);
+    if (!l) { armyLast.set(a.id, { prov: a.province, movedAt: sim.tick, battleAt: a.inBattle ? sim.tick : -1 }); continue; }
+    if (l.prov !== a.province) { l.prov = a.province; l.movedAt = sim.tick; }
+    if (a.inBattle) l.battleAt = sim.tick;
+  }
+}
 const siegeStill = new Map<number, { progress: number; since: number }>();
 const warLen: number[] = [];
 
@@ -128,10 +139,16 @@ function checkInvariants() {
   // застревание: армия с путём не сдвинулась за 2 года; осада без прогресса 2 года
   for (const a of sim.armies.values()) {
     const s = armyStill.get(a.id);
-    if (!s || s.prov !== a.province || !a.path.length || a.inBattle) armyStill.set(a.id, { prov: a.province, since: sim.tick });
-    else if (sim.tick - s.since > 96 && !a.inBattle) { issue('армия с маршрутом стоит 2+ года', `${a.owner} ${a.name} в ${sim.prov(a.province).name}, путь ${a.path.length}`); s.since = sim.tick; }
+    const l = armyLast.get(a.id);
+    if (!s || s.prov !== a.province || !a.path.length || a.inBattle || (l && l.battleAt > s.since)) armyStill.set(a.id, { prov: a.province, since: sim.tick });
+    else if (sim.tick - s.since > 96) {
+      // ходила и вернулась без единого боя — «туда-сюда» (сбивает осады); не ходила вовсе — стоит
+      const kind = l && l.movedAt > s.since ? 'армия ходит туда-сюда 2+ года без боёв' : 'армия с маршрутом стоит 2+ года';
+      issue(kind, `${a.owner} ${a.name} в ${sim.prov(a.province).name}, путь ${a.path.length}`); s.since = sim.tick;
+    }
   }
   for (const id of armyStill.keys()) if (!sim.armies.has(id)) armyStill.delete(id);
+  for (const id of armyLast.keys()) if (!sim.armies.has(id)) armyLast.delete(id);
   for (const [pid, sg] of sim.sieges) {
     const s = siegeStill.get(pid);
     if (!s || s.progress !== sg.progress) siegeStill.set(pid, { progress: sg.progress, since: sim.tick });
@@ -208,6 +225,7 @@ outer: for (let y = 0; y < years; y++) {
       const t1 = performance.now();
       sim.step();
       playerActs(sim, true);
+      trackArmies();
       const dt = performance.now() - t1;
       if (dt > maxTickMs) { maxTickMs = dt; maxTickAt = sim.tick; }
       if (pending) {

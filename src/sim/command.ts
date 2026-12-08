@@ -413,7 +413,9 @@ function strike(sim: Simulation, k: Corps, armies: Army[], zone: number[], ratio
   let sent = false;
   const targets = zone.map((p) => ({ p, foes: hostileArmies(sim, k.owner, p) })).filter((x) => x.foes.length)
     .sort((x, y) => strength(x.foes) - strength(y.foes) || x.p - y.p);
-  const avail = armies.filter((a) => free(sim, a) && fit(a));
+  // армия, которая сама осаждает провинцию, где стоит, осаду не бросает (обкатка, раунд 8: перехват уводил её
+  // с почти взятой осады, зачистка возвращала, осада сбрасывалась каждые 12 тиков — годами)
+  const avail = armies.filter((a) => free(sim, a) && fit(a) && sim.sieges.get(a.province)?.country !== k.owner);
   for (const t of targets) {
     if (!avail.length) break;
     // ближайшие армии, пока сил не хватит с запасом
