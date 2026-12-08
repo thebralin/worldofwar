@@ -72,7 +72,10 @@ function runAirfields(sim: Simulation) {
   if (!sim.airTraining.length) return;
   const keep = [];
   for (const t of sim.airTraining) {
-    if (!hasAirfield(sim, t.country, t.province)) continue; // аэродром захвачен или снесён
+    if (!hasAirfield(sim, t.country, t.province)) { // аэродром захвачен или снесён — обучение прервано (ревью 2026-12-08: молча пропадало)
+      sim.events.push({ kind: 'cannotRecruit', owner: t.country, reason: `аэродром потерян — обучение эскадрильи прервано (${sim.prov(t.province).name})` });
+      continue;
+    }
     if (--t.left > 0) { keep.push(t); continue; }
     createWing(sim, t.country, t.province, t.gen);
     sim.events.push({ kind: 'airBuilt', owner: t.country, province: t.province });
@@ -195,7 +198,8 @@ const activeWings = (sim: Simulation) => [...sim.airWings.values()].filter((w) =
  * раз в AIR.every тиков — слишком поздно). Без случайности: только чтение состояния.
  */
 export function updateCover(sim: Simulation) {
-  if (!sim.airWings.size && !sim.fleets.size) { if (sim.airCover.size) sim.airCover = new Map(); return; }
+  // ни эскадрилий, ни авианосцев — считать нечего (ревью 2026-12-08: флоты есть почти всегда, а авианосцы — только в эпохи V–VI)
+  if (!sim.airWings.size && ![...sim.fleets.values()].some((f) => f.ships.carrier > 0.01)) { if (sim.airCover.size) sim.airCover = new Map(); return; }
   const cover = new Map<string, number>();
   const active = activeWings(sim);
   for (const b of sim.battles.values()) {

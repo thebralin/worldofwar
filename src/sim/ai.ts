@@ -107,8 +107,9 @@ function think(sim: Simulation, cid: string) {
   }
 
   // ---- долги (обкатка 2026-12-08: ИИ уходил в −5000 золота) ----
-  // содержание съедает доход, а казна в минусе — распускаем самую маленькую армию не в бою
-  if (c.gold < 0 && c.income.gold < 0) {
+  // содержание съедает доход, а казна в минусе — распускаем самую маленькую армию не в бою;
+  // на войне — не чаще раза в полгода (ревью 2026-12-08: раз в 6 тиков ИИ мог за год распустить всю оборону)
+  if (c.gold < 0 && c.income.gold < 0 && (!atWar || sim.tick % (sim.ticksPerYear / 2) < THINK_EVERY)) {
     const weakest = mine.filter((a) => !a.inBattle && sim.armies.has(a.id)).sort((x, y) => totalMen(x) - totalMen(y) || x.id - y.id)[0];
     if (weakest && mine.length > 1) sim.disband(cid, weakest.id);
     // одна огромная армия на маленькую страну (обкатка: долг −5000 при одной армии в 20–30 тыс.) — распускаем половину

@@ -110,6 +110,7 @@ const GENS: Record<string, [number, Gen]> = {
   heirFocus: [1, (c) => ({ type: 'heirFocus', country: c, focus: R.pick(['military', 'economy', 'diplomacy', 'science'] as const) })],
   setGov: [1, (c) => ({ type: 'setGov', country: c, gov: R.pick(Object.keys(GOV)) as 'monarchy' })],
   elect: [1, (c) => ({ type: 'elect', country: c, index: R.int(-1, 3) })],
+  bolster: [1, (c) => ({ type: 'bolster', country: c })],
   foundCity: [2, (c) => { const p = pick(ownedProv(c)); return p ? { type: 'foundCity', country: c, province: p } : null; }],
   sack: [1, (c) => { const a = sim.armies.get(armyId(c)); return a ? { type: 'sack', country: c, province: a.province } : null; }],
   settle: [2, (c) => { const p = pick(ownedProv(c)); return p ? { type: 'settle', country: c, provinces: [near(p, R.int(1, 3)), R.int(1, L)] } : null; }],

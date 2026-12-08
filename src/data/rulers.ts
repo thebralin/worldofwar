@@ -12,7 +12,7 @@ export const GOV: Record<GovForm, { name: string; desc: string; tech?: string }>
   chief: { name: 'Власть вождей', desc: '+5% золота и науки, +10% людских ресурсов. Вожди сменяют друг друга, личного правителя нет — изучите «Наследственную власть».', tech: 'chiefdom' },
   monarchy: { name: 'Наследственная монархия', desc: 'Наследник, его воспитание и династия. Долгое правление укрепляет легитимность.', tech: 'heredity' },
   republic: { name: 'Республика', desc: 'Выборы каждые 8 лет из трёх кандидатов. Легитимность устойчива, +10% золота.', tech: 'constitution' },
-  dictatorship: { name: 'Диктатура', desc: 'Правитель до смерти, +15% людских ресурсов и обучения, но легитимность медленно падает.', tech: 'constitution' },
+  dictatorship: { name: 'Диктатура', desc: 'Правитель до смерти, +15% людских ресурсов и обучения, но легитимность медленно падает (до 35).', tech: 'constitution' },
 };
 
 export const ARCHETYPES: Record<Archetype, { name: string; desc: string; mods: Partial<Mods>; opinion?: number; legitimacy?: number }> = {
@@ -79,7 +79,43 @@ export const RULER = {
   council: { gold: 0.05, science: 0.05 } as Partial<Mods>,
   /** «Власть вождей» — безликая, как совет (решение 2026-11-19: живые правители — с монархии) */
   chief: { gold: 0.05, science: 0.05, manpower: 0.1 } as Partial<Mods>,
+  /** «Укрепить власть» (2026-12-08): дары знати и народу за золото — +легитимность, не чаще раза в N лет */
+  bolster: { legit: 15, years: 5, base: 30, incomeShare: 0.5 },
+  /** диктатура теряет легитимность, пока она выше этого уровня (раньше — бесконечно, и диктатуры навсегда уходили в смуту) */
+  dictatorFloor: 35,
 };
+
+/** Цена «Укрепить власть»: 30 золота + полгода дохода */
+export const bolsterCost = (c: { income: { gold: number } }) => Math.round(RULER.bolster.base + RULER.bolster.incomeShare * Math.max(0, c.income.gold));
+
+/** Через сколько тиков снова можно «Укрепить власть» (0 — можно сейчас) */
+export const bolsterWait = (c: { bolsterAt?: number }, tick: number, ticksPerYear: number) =>
+  c.bolsterAt === undefined ? 0 : Math.max(0, c.bolsterAt + RULER.bolster.years * ticksPerYear - tick);
+
+/** Годовое изменение легитимности по причинам — одна формула для симуляции и окна «Власть» */
+export function legitimacyTrend(c: { gov: GovForm; legitimacy: number; ruler: { archetype: Archetype; traits: string[]; since: number } | null }, tick: number, ticksPerYear: number): { total: number; parts: { name: string; v: number }[] } {
+  const parts: { name: string; v: number }[] = [];
+  const r = c.ruler;
+  if (!r || !hasPerson(c.gov)) return { total: 0, parts };
+  const L = c.legitimacy;
+  const arch = ARCHETYPES[r.archetype];
+  if (arch.legitimacy) parts.push({ name: arch.name, v: arch.legitimacy });
+  for (const t of r.traits) if (TRAITS[t]?.legitimacy) parts.push({ name: TRAITS[t].name, v: TRAITS[t].legitimacy! });
+  const reign = (tick - r.since) / ticksPerYear;
+  if (c.gov === 'monarchy') parts.push(reign > 10 ? { name: 'Долгое правление', v: 1.5 } : { name: 'Монархия', v: 0.5 });
+  if (c.gov === 'republic' && L < 70) parts.push({ name: 'Республика: власть от выборов', v: 3 });
+  if (c.gov === 'dictatorship' && L > RULER.dictatorFloor) parts.push({ name: 'Диктатура держится на силе', v: -1 });
+  if (L < 50) parts.push({ name: 'Страсти утихают', v: 0.5 });
+  if (L < RULER.unrest) parts.push({ name: 'Смута выдыхается', v: 1.5 });
+  return { total: parts.reduce((s, p) => s + p.v, 0), parts };
+}
+
+/** Шанс смерти правителя в следующем году (старость, черты) */
+export function deathChance(r: { age: number; traits: string[] }): number {
+  const age = r.age + 1;
+  const mul = r.traits.reduce((s, t) => s * (TRAITS[t]?.death ?? 1), 1);
+  return Math.min(1, (age < 35 ? 0.004 : Math.min(0.6, 0.004 + ((age - 35) / 45) ** 2 * 0.35)) * mul);
+}
 
 /** Есть ли у формы правления живой правитель (возраст, черты, наследник). Совет и вожди — безликие. */
 export const hasPerson = (g: GovForm) => g !== 'none' && g !== 'council' && g !== 'chief';

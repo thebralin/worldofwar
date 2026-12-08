@@ -119,6 +119,8 @@ export interface CountryState {
   legacy: { military: number; economy: number; science: number };
   /** республика: тик следующих выборов */
   nextElection?: number;
+  /** тик последнего «Укрепить власть» (sim/rulers.ts; нет — ещё не было) */
+  bolsterAt?: number;
   /** военная усталость 0..100 (sim/exhaustion.ts): до 40 без штрафов */
   exhaustion: number;
   /** сколько игровых лет подряд усталость выше 80 — смута только при долгом перегибе */
@@ -429,6 +431,7 @@ export type GameEvent =
   | { kind: 'built'; country: string; province: number; building: string }
   | { kind: 'upgraded'; country: string; army: number }
   | { kind: 'notEnough'; owner: string; what: string }
+  | { kind: 'bolstered'; country: string; gold: number }
   | { kind: 'navalBattle'; zone: number; winner: string; loser: string; sunk: number }
   | { kind: 'fleetDestroyed'; owner: string; zone: number; men: number }
   | { kind: 'shipsBuilt'; owner: string; province: number }
@@ -581,6 +584,7 @@ export type ToSim =
   | { type: 'leadArmy'; country: string; army: number }
   | { type: 'heirFocus'; country: string; focus: HeirFocus }
   | { type: 'setGov'; country: string; gov: GovForm }
+  | { type: 'bolster'; country: string }
   | { type: 'elect'; country: string; index: number }
   | { type: 'foundCity'; country: string; province: number }
   | { type: 'sack'; country: string; province: number }

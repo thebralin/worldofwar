@@ -70,7 +70,7 @@ export interface SimSaveData {
   tick: number; speed: number; era: number; rng: number; calUnits?: number;
   owners: [number, string][]; controllers: [number, string][]; capitals: [string, number][];
   countries: CountryState[]; armies: Army[]; battles: Battle[]; sieges: Siege[]; wars: War[];
-  training: Training[]; cities: number[]; pendingPeace: [string, { takeOccupied: boolean }][];
+  training: Training[]; cities: number[]; pendingPeace: [string, { takeOccupied: boolean; vassal?: boolean; until?: number }][];
   ids: { army: number; battle: number; training: number }; armyCounter: [string, number][];
   buildings?: [number, string[]][]; construction?: Construction[];
   relBase?: [string, number][]; treaties?: Treaty[]; pendingProposals?: string[]; coalitions?: [string, string[]][]; giftUntil?: [string, number][];
@@ -181,7 +181,7 @@ export class Simulation {
   airCounter = new Map<string, number>();
   nextAirId = 1;
   nextAirTrainingId = 1;
-  /** прибавка к атаке от авиации в боях: «провинция>страна» → доля (пересчёт раз в AIR.every тиков) */
+  /** прибавка к атаке от авиации в боях: «провинция>страна» → доля (пересчёт каждый тик — air.updateCover) */
   airCover = new Map<string, number>();
   /** бомбимые города: провинция → сила 0..1 */
   bombed = new Map<number, number>();
@@ -189,7 +189,8 @@ export class Simulation {
   elections: Election[] = [];
   greatsUsed = new Set<string>();
   /** предложения мира игрокам: ключ «от>кому» */
-  pendingPeace = new Map<string, { takeOccupied: boolean; vassal?: boolean }>();
+  /** предложения мира игроку: ключ «от>кому»; until — тик, после которого без ответа считается отказом */
+  pendingPeace = new Map<string, { takeOccupied: boolean; vassal?: boolean; until?: number }>();
   events: GameEvent[] = [];
   mapChanged: Record<number, string | null> = {};
   mapDirty = false;
@@ -796,7 +797,7 @@ export class Simulation {
     if (!this.players.has(to) && this.enemiesOf(to).length >= 2 && conference.willCapitulate(this, to, false)) return conference.startConference(this, to);
     if (this.players.has(to)) {
       // другому игроку — он решает сам
-      this.pendingPeace.set(`${from}>${to}`, { takeOccupied, vassal });
+      this.pendingPeace.set(`${from}>${to}`, { takeOccupied, vassal, until: this.tick + this.ticksPerYear });
       this.events.push({ kind: 'peaceOffer', from, to, takeOccupied, provinces: takeOccupied ? occupied.length : 0, vassal });
       return false;
     }
@@ -817,6 +818,16 @@ export class Simulation {
     if (!accept) { this.events.push({ kind: 'peaceRejected', from, to }); return false; }
     this.makePeace(from, to, takeOccupied ? occupied : []);
     return true;
+  }
+
+  /** Предложение мира без ответа год (или война уже кончилась) — снимается; отказ виден предложившему */
+  private expirePeaceOffers() {
+    for (const [key, o] of this.pendingPeace) {
+      const [from, to] = key.split('>');
+      if (!this.atWar(from, to)) { this.pendingPeace.delete(key); continue; }
+      if (o.until === undefined) o.until = this.tick + this.ticksPerYear; // сохранения до 2026-12-08
+      if (this.tick >= o.until) { this.pendingPeace.delete(key); this.events.push({ kind: 'peaceRejected', from, to }); }
+    }
   }
 
   answerPeace(to: string, from: string, accept: boolean) {
@@ -970,6 +981,7 @@ export class Simulation {
   leadArmy(country: string, army: number) { return rulers.leadArmy(this, country, army); }
   heirFocus(country: string, focus: HeirFocus) { rulers.setHeirFocus(this, country, focus); }
   setGov(country: string, gov: GovForm) { return rulers.setGov(this, country, gov); }
+  bolster(country: string) { return rulers.bolster(this, country); }
   elect(country: string, index: number) { rulers.elect(this, country, index); }
 
   // ---------------- тик ----------------
@@ -1000,6 +1012,7 @@ export class Simulation {
     if (this.tick % 4 === 0) governor.governorStep(this); // очереди построек и губернаторы
     cities.runFounding(this);
     colonies.settleStep(this); // освоение ничейных земель без войск
+    if (this.tick % 12 === 0) this.expirePeaceOffers();
     if (this.tick % 12 === 0) { exhaustion.exhaustionStep(this); diplo.vassalStep(this); conference.conferenceStep(this); } // усталость, вассалы, капитуляции
     if (this.tick % SUPPLY.every === 0) supply.supplyStep(this); // снабжение: потери армий сверх лимита провинции
     if (this.tick % 12 === 6) { unrest.unrestStep(this); templates.reinforceStep(this); } // ассимиляция и бунты; пополнение дивизий

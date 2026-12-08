@@ -12,6 +12,7 @@ import { frontLine, corpsOf } from './command';
 import { buildShips, capacity, cargoMen, embark, orderFleet } from './naval';
 import { REBELS } from '../data/unrest';
 import { totalMen } from './battle';
+import { dist } from './air';
 
 /** Наименьшая армия, которую ИИ везёт десантом */
 const MIN_LANDING = 2000;
@@ -37,13 +38,10 @@ function assemblyPort(sim: Simulation, cid: string): number | null {
   const ok = (p: number) => sim.owners.get(p) === cid && sim.isCity(p) && sim.prov(p).coastal && !sim.controllers.has(p);
   if (cap != null && ok(cap)) return cap;
   if (cap == null) return null;
-  const c = sim.prov(cap);
   let best: number | null = null, bd = Infinity;
   for (const [p] of sim.owners) {
     if (!ok(p)) continue;
-    const q = sim.prov(p);
-    let dx = Math.abs(q.x - c.x); dx = Math.min(dx, sim.map.width - dx);
-    const d = Math.hypot(dx, q.y - c.y);
+    const d = dist(sim, cap, p);
     if (d < bd || (d === bd && best !== null && p < best)) { bd = d; best = p; }
   }
   return best;
@@ -51,14 +49,11 @@ function assemblyPort(sim: Simulation, cid: string): number | null {
 
 /** Цель высадки: ближайшая к порту приморская провинция врага, без его видимых армий; города — в первую очередь */
 function landingTargets(sim: Simulation, cid: string, enemy: string, port: number): number[] {
-  const o = sim.prov(port);
   const list: { p: number; d: number }[] = [];
   for (const [p] of sim.owners) {
     if (sim.controller(p) !== enemy || !sim.prov(p).coastal) continue;
     if (sim.armiesAt(p).some((a) => a.owner === enemy)) continue;
-    const q = sim.prov(p);
-    let dx = Math.abs(q.x - o.x); dx = Math.min(dx, sim.map.width - dx);
-    list.push({ p, d: Math.hypot(dx, q.y - o.y) * (sim.isCity(p) ? 0.8 : 1) });
+    list.push({ p, d: dist(sim, port, p) * (sim.isCity(p) ? 0.8 : 1) });
   }
   return list.sort((a, b) => a.d - b.d || a.p - b.p).slice(0, 5).map((x) => x.p);
 }

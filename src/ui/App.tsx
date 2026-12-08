@@ -10,10 +10,10 @@ import { DealWindow } from './Deal';
 import { ConferencePanel } from './Conference';
 import { ArmyTemplate, DivisionRecruit, TemplatesWindow } from './Templates';
 import { UNREST, assimIncome } from '../data/unrest';
-import { ElectionWindow, RulerWindow } from './Rulers';
+import { RulerWindow } from './Rulers';
 import { FleetPanel, Shipyard } from './Fleet';
 import { Airfield } from './Air';
-import { GOV, ARCHETYPES, hasPerson } from '../data/rulers';
+import { GOV, ARCHETYPES, RULER, hasPerson } from '../data/rulers';
 import { UNIT_CLASSES, type Army, type CountryState, type Snapshot, type Training } from '../data/types';
 import { Flag, Icon } from './Icons';
 import { CollapseBtn, collapsedClass, isCollapsed } from './Collapse';
@@ -544,6 +544,10 @@ function BottomMenu({ game, mapMode }: { game: Game; mapMode: MapMode }) {
   const s = game.store.get();
   // сколько предложений ждут ответа — число на кнопке «Дипломатия»
   const waiting = s.snapshot?.proposals.filter((p) => p.to === s.player).length ?? 0;
+  // «!» на кнопке «Власть»: выборы ждут решения или смута (вместо окна, которое выскакивало само)
+  const myC = s.player ? s.snapshot?.countries[s.player] : undefined;
+  const govAlert = !myC ? '' : s.snapshot!.elections.some((e) => e.country === s.player) ? 'Выборы: выберите правителя'
+    : hasPerson(myC.gov) && myC.legitimacy < RULER.unrest ? 'Смута: поднимите легитимность' : '';
   // кнопка открытого окна подсвечена; повторное нажатие закрывает окно (редизайн 2026-11-25)
   const open = s.modal?.kind;
   const toggle = (m: NonNullable<typeof s.modal>) => game.openModal(open === m.kind ? null : m);
@@ -556,7 +560,7 @@ function BottomMenu({ game, mapMode }: { game: Game; mapMode: MapMode }) {
         <Icon name="hand" color="#8cb4e8" size={18} /><span>Дипломатия</span>{waiting > 0 && <b class="badge-n">{waiting}</b>}
       </button>
       <button class={s.sidebar ? 'active' : ''} title="Боковая панель: корпуса, армии и флот" onClick={() => game.toggleSidebar()}><Icon name="sword" color="#e8a09a" size={18} /><span>Армия</span></button>
-      <button class={cls('ruler')} title="Правитель, наследник, форма правления" onClick={() => toggle({ kind: 'ruler' })}><Icon name="crown" color="#e7c25a" size={18} /><span>Власть</span></button>
+      <button class={cls('ruler', 'has-badge')} title={govAlert || 'Правитель, наследник, форма правления'} onClick={() => toggle({ kind: 'ruler' })}><Icon name="crown" color="#e7c25a" size={18} /><span>Власть</span>{govAlert && <b class="badge-n">!</b>}</button>
       <MapModeButton game={game} mapMode={mapMode} />
     </div>
   );
@@ -674,8 +678,8 @@ function Notices({ game }: { game: Game }) {
             <div class="nt-title">{n.title}{n.province ? <span class="k small"> · на карте</span> : null}</div>
             {n.text && <div class="small k">{n.text}</div>}
           </div>
-          {n.action && <button class="mini red" onClick={() => { game.closeNotice(n.id); n.action!(); }}>{n.actionText ?? 'Да'}</button>}
-          {n.open && <button class="mini" onClick={() => { game.closeNotice(n.id); game.openModal(n.open!); }}>{n.openText ?? 'Открыть'}</button>}
+          {n.action && <button class={n.tone === 'good' ? 'mini accent-btn' : 'mini red'} onClick={() => { game.closeNotice(n.id); n.action!(); }}>{n.actionText ?? 'Да'}</button>}
+          {n.open && <button class="mini" onClick={() => { if (!n.key) game.closeNotice(n.id); game.openModal(n.open!); }}>{n.openText ?? 'Открыть'}</button>}
           <button class="x" aria-label="Закрыть" onClick={() => game.closeNotice(n.id)}><Icon name="close" size={12} /></button>
         </div>
       ))}
@@ -688,7 +692,7 @@ function ModalView({ game, snap }: { game: Game; snap: Snapshot }) {
   const me = game.store.get().player!;
   if (m.kind === 'menu') return <GameMenu game={game} snap={snap} />;
   if (m.kind === 'ruler') return <RulerWindow game={game} snap={snap} />;
-  if (m.kind === 'election') return <ElectionWindow game={game} snap={snap} />;
+  if (m.kind === 'election') return <RulerWindow game={game} snap={snap} />; // выборы теперь внутри окна «Власть»
   if (m.kind === 'tech') return <TechWindow game={game} snap={snap} />;
   if (m.kind === 'economy') return <EconomyWindow game={game} snap={snap} />;
   if (m.kind === 'army') return <ArmyWindow game={game} snap={snap} corpsId={m.corps} />;
@@ -698,12 +702,14 @@ function ModalView({ game, snap }: { game: Game; snap: Snapshot }) {
   if (m.kind === 'peaceOffer') {
     const from = game.countryNames.get(m.from);
     return (
-      <div class="modal-bg">
-        <div class="p modal">
-          <div class="bar"><span class="row"><Flag cid={m.from} color={game.countryColors.get(m.from)!} w={24} h={16} /><span class="h">{from} предлагает мир</span></span></div>
+      <div class="modal-bg" onClick={() => game.openModal(null)}>
+        <div class="p modal" onClick={(e) => e.stopPropagation()}>
+          <div class="bar"><span class="row"><Flag cid={m.from} color={game.countryColors.get(m.from)!} w={24} h={16} /><span class="h">{from} предлагает мир</span></span>
+            <button class="x" aria-label="Закрыть" onClick={() => game.openModal(null)}><Icon name="close" size={14} /></button></div>
           <div class="body">
             <div class="small">{m.takeOccupied && m.provinces > 0 ? `Условие: отдать занятые ими провинции (${m.provinces}).` : 'Белый мир: все остаются при своём, занятые земли возвращаются.'}</div>
-            <div class="row gap"><button class="btn-red grow" onClick={() => game.answerPeace(m.from, true)}>Принять</button><button class="btn" onClick={() => game.answerPeace(m.from, false)}>Отказать</button></div>
+            <div class="k small">Можно подумать: предложение ждёт ответа год (уведомление остаётся вверху), потом считается отказом.</div>
+            <div class="row gap"><button class="btn-red grow" onClick={() => game.answerPeace(m.from, true)}>Принять</button><button class="btn" onClick={() => game.answerPeace(m.from, false)}>Отказать</button><button class="btn" onClick={() => game.openModal(null)}>Позже</button></div>
           </div>
         </div>
       </div>

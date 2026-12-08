@@ -510,3 +510,11 @@ span.sb-title { cursor: default; padding-left: 6px; }
 .vol input[type=range]::-moz-range-progress { height: 4px; background: var(--accent); }
 .vol input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 14px; margin-top: -5px; background: var(--accent); border: 1px solid #000; border-radius: 0; }
 .vol input[type=range]::-moz-range-thumb { width: 10px; height: 14px; background: var(--accent); border: 1px solid #000; border-radius: 0; }
+
+/* окно «Власть» (2026-12-08): разделы, выборы внутри окна, карточки формы правления */
+.modal.gov { width: 440px; }
+.gov-sec { display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); }
+.gov-sec.election { border-color: rgba(231, 194, 90, 0.6); background: rgba(231, 194, 90, 0.07); }
+.gov-form { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.gov-form:first-of-type { border-top: none; }
+.gov .mini:disabled { opacity: 0.5; cursor: default; }

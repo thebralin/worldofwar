@@ -1,6 +1,6 @@
 // Правители (GDD §7): форма правления из технологий, правитель с архетипом и чертами, старение и смерть,
 // наследник и воспитание, легитимность и смута, выборы в республике, наследие, «великие правители».
-import { ARCHETYPES, FOCUS, GOV, GREATS, RULER, TRAITS, cultureOf, hasPerson, rulerMods, type Archetype, type GovForm, type HeirFocus } from '../data/rulers';
+import { ARCHETYPES, FOCUS, GOV, GREATS, RULER, TRAITS, bolsterCost, bolsterWait, cultureOf, deathChance, hasPerson, legitimacyTrend, rulerMods, type Archetype, type GovForm, type HeirFocus } from '../data/rulers';
 import type { Mods } from '../data/tech';
 import type { CountryState, Ruler } from '../data/types';
 import type { Simulation } from './Simulation';
@@ -192,10 +192,9 @@ export function rulersYearly(sim: Simulation) {
     const r = c.ruler!;
     const wasUnrest = c.legitimacy < RULER.unrest;
     // старение и смерть
+    const p = deathChance(r);
     r.age++;
-    const deathMul = r.traits.reduce((s, t) => s * (TRAITS[t]?.death ?? 1), 1);
-    const p = r.age < 35 ? 0.004 : Math.min(0.6, 0.004 + ((r.age - 35) / 45) ** 2 * 0.35);
-    if (sim.rng.chance(p * deathMul)) {
+    if (sim.rng.chance(p)) {
       sim.events.push({ kind: 'rulerDied', country: c.id, name: rulerTitle(r), age: r.age, cause: 'age' });
       succession(sim, c);
       dirty = true;
@@ -210,14 +209,7 @@ export function rulersYearly(sim: Simulation) {
       }
     }
     // легитимность
-    const cur = c.ruler!;
-    const reign = (sim.tick - cur.since) / sim.ticksPerYear;
-    let d = cur.traits.reduce((s, t) => s + (TRAITS[t]?.legitimacy ?? 0), ARCHETYPES[cur.archetype].legitimacy ?? 0);
-    if (c.gov === 'monarchy') d += reign > 10 ? 1.5 : 0.5;
-    if (c.gov === 'republic') d += c.legitimacy < 70 ? 3 : 0;
-    if (c.gov === 'dictatorship') d -= 1;
-    if (c.legitimacy < 50) d += 0.5; // со временем всё успокаивается
-    c.legitimacy = clamp(c.legitimacy + d);
+    c.legitimacy = clamp(c.legitimacy + legitimacyTrend(c, sim.tick, sim.ticksPerYear).total);
     const unrest = c.legitimacy < RULER.unrest;
     if (unrest !== wasUnrest) dirty = true;
     // смута: отпадает дальняя провинция
@@ -297,8 +289,24 @@ export function setGov(sim: Simulation, country: string, gov: GovForm): boolean 
   return true;
 }
 
-/** ИИ: после «Конституции» иногда меняет форму правления; правитель-воин ведёт главную армию */
+/** «Укрепить власть»: золото → +легитимность, не чаще раза в RULER.bolster.years лет */
+export function bolster(sim: Simulation, country: string): boolean {
+  const c = sim.countries.get(country);
+  if (!c?.alive || !c.ruler || !hasPerson(c.gov) || c.legitimacy >= 100 || bolsterWait(c, sim.tick, sim.ticksPerYear) > 0) return false;
+  const cost = bolsterCost(c);
+  if (c.gold < cost) { sim.events.push({ kind: 'notEnough', owner: country, what: `золота (нужно ${cost})` }); return false; }
+  const wasUnrest = c.legitimacy < RULER.unrest;
+  c.gold -= cost;
+  c.legitimacy = clamp(c.legitimacy + RULER.bolster.legit);
+  c.bolsterAt = sim.tick;
+  sim.events.push({ kind: 'bolstered', country, gold: cost });
+  if (wasUnrest && c.legitimacy >= RULER.unrest) sim.recomputeIncome();
+  return true;
+}
+
+/** ИИ: после «Конституции» иногда меняет форму правления; правитель-воин ведёт главную армию; в смуте — укрепляет власть */
 function aiGovern(sim: Simulation, c: CountryState) {
+  if (c.ruler && c.legitimacy < 30 && c.gold >= 2 * bolsterCost(c)) bolster(sim, c.id);
   if (c.techs.includes('constitution') && (c.gov === 'monarchy' || c.gov === 'chief') && sim.rng.chance(0.15)) {
     const roll = sim.rng.next();
     if (roll < 0.5) setGov(sim, c.id, 'republic'); else if (roll < 0.7) setGov(sim, c.id, 'dictatorship');

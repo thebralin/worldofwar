@@ -77,9 +77,20 @@ for (const e of eras) {
   L.push(`| ${e} | ${ys.length} | ${BR.map((b) => pct(m(`m_${b}`))).join(' | ')} | ${Math.round(m('men') / 1000)} тыс. | ${SH.map((s) => r1(m(`s_${s}`))).join(' | ')} | ${r1(m('wings'))} | ${r1(m('wars'))} | ${pct(m('inDebt') / Math.max(1, alive))} | ${pct(m('upkeepShare'))} | ${Math.round(m('exhaustion'))} | ${ys[0].ms !== undefined ? Math.round(m('ms')) : '—'} |`);
 }
 L.push('');
+// ---- власть по эпохам (2026-12-08) ----
+if (eras.some((e) => byEra.get(e)!.some((y) => y.ruled !== undefined))) {
+  L.push('## Власть по эпохам мира', '', '| эпоха | стран с правителем | в смуте | легитимность < 35 | диктатур |', '|---|---|---|---|---|');
+  for (const e of eras) {
+    const ys = byEra.get(e)!.filter((y) => y.ruled !== undefined);
+    if (!ys.length) continue;
+    const m = (k: string) => avg(ys.map((y) => Number(y[k] ?? 0)));
+    L.push(`| ${e} | ${r1(m('ruled'))} | ${pct(m('smuta') / Math.max(1, m('ruled')))} | ${pct(m('shaky') / Math.max(1, m('ruled')))} | ${r1(m('dictators'))} |`);
+  }
+  L.push('');
+}
 
 // ---- события по эпохам ----
-const evKinds = ['battle', 'war', 'peace', 'eliminated', 'revolt', 'breakaway', 'occupied', 'navalBattle', 'landed', 'bombed', 'airLost', 'airBuilt', 'shipsBuilt', 'recruited', 'built', 'colonized', 'cityFounded', 'coalition', 'upgraded', 'citySacked', 'armyDestroyed'];
+const evKinds = ['battle', 'war', 'peace', 'unrest', 'bolstered', 'rulerDied', 'election', 'eliminated', 'revolt', 'breakaway', 'occupied', 'navalBattle', 'landed', 'bombed', 'airLost', 'airBuilt', 'shipsBuilt', 'recruited', 'built', 'colonized', 'cityFounded', 'coalition', 'upgraded', 'citySacked', 'armyDestroyed'];
 const evEra = new Map<number, Record<string, number>>();
 const yearsEra = new Map<number, number>();
 for (const e of eras) yearsEra.set(e, byEra.get(e)!.length);

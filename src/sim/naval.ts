@@ -339,7 +339,8 @@ function recover(sim: Simulation) {
 export function blockades(sim: Simulation, owner: string, fs: Fleet[]): boolean {
   const foes = fs.filter((f) => sim.atWar(f.owner, owner) && warships(f) > 0.05);
   if (!foes.length) return false;
-  const ours = fs.filter((f) => f.owner === owner || diplo.friendly(sim, owner, f.owner));
+  // снимает блокаду только боевой флот: одни транспорты в зоне её не снимают (ревью 2026-12-08)
+  const ours = fs.filter((f) => (f.owner === owner || diplo.friendly(sim, owner, f.owner)) && warships(f) > 0.05);
   return !ours.length || (foes.every(onlySubs) && !ours.some((f) => f.ships.light > 0.05));
 }
 

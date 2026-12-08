@@ -192,3 +192,13 @@ export function gensFromTechs(techs: readonly string[]): Record<UnitClass, numbe
   for (const c of UNIT_CLASSES) gens[c] = Math.min(gens[c], UNIT_BRANCHES[c].gens.length);
   return gens;
 }
+
+/** Подписи модификаторов для интерфейса (окно «Власть» и др.): «+20% науки» */
+export const MOD_RU: Record<keyof Mods, string> = {
+  gold: 'золота', production: 'производства', science: 'науки', manpower: 'людских ресурсов', rural: 'дохода сельских округ',
+  coastal: 'золота прибрежных городов', upkeep: 'содержания армий', infAttack: 'атаки пехоты', infDefense: 'обороны пехоты',
+  cavAttack: 'атаки конницы', rangedAttack: 'атаки стрелков', siegeSpeed: 'скорости осады', morale: 'восстановления морали',
+  trainSpeed: 'скорости обучения', capitalSlots: 'мест в столице', defense: 'обороны', speed: 'скорости армий', citySlots: 'мест в городах',
+};
+/** Счётные модификаторы (места построек) — не проценты */
+export const MOD_COUNT: (keyof Mods)[] = ['capitalSlots', 'citySlots'];

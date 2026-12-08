@@ -98,7 +98,9 @@ export interface Notice { id: number; tone: 'bad' | 'good' | 'info'; title: stri
   /** где на карте событие: клик по тексту уведомления показывает это место */
   province?: number;
   /** кнопка-действие (например «Вступить в войну союзника») */
-  action?: () => void; actionText?: string }
+  action?: () => void; actionText?: string;
+  /** ключ: новое уведомление с тем же ключом заменяет старое; по ключу его снимают, когда вопрос решён (выборы, предложение мира) */
+  key?: string }
 
 export class Game {
   readonly store = new Store<UIState>({
@@ -404,8 +406,8 @@ export class Game {
         // из группы выбывают погибшие и слитые армии
         if (s.multi.length) { const alive = s.multi.filter((id) => m.snapshot.armies.some((a) => a.id === id)); if (alive.length !== s.multi.length) patch.multi = alive; }
         if (s.orderMode && !m.snapshot.corps.some((k) => k.id === s.orderMode!.corps)) patch.orderMode = null;
-        // выборы игрока — открыть окно один раз
-        if (s.player && m.snapshot.elections.some((e) => e.country === s.player) && !s.snapshot?.elections.some((e) => e.country === s.player) && !s.modal) patch.modal = { kind: 'election' };
+        // выборы прошли (игрок выбрал или истёк срок) — уведомление больше не нужно; окно само не открывается (2026-12-08: «как скример»)
+        if (s.player && !m.snapshot.elections.some((e) => e.country === s.player) && s.notices.some((x) => x.key === 'election')) patch.notices = s.notices.filter((x) => x.key !== 'election');
         if (s.pending) {
           const pa = m.snapshot.armies.find((a) => a.id === s.pending!.army);
           // прогноз нужен, пока армия идёт к цели
@@ -553,16 +555,22 @@ export class Game {
         else this.toast(`${n(e.a)} объявляет войну: ${n(e.b)}`, 'info');
         break;
       case 'peace':
+        if (e.a === me || e.b === me) this.closeNoticeKey(`peace:${e.a === me ? e.b : e.a}`); // мир заключён иначе — предложение уже не нужно
         if (e.a === me || e.b === me) this.toast(`Мир с ${n(e.a === me ? e.b : e.a)}${e.provinces ? `: получено провинций — ${e.provinces}` : ''}`, 'good');
         break;
       case 'peaceOffer':
-        if (e.to === me) this.openModal({ kind: 'peaceOffer', from: e.from, takeOccupied: e.takeOccupied, provinces: e.provinces });
+        // не окно поверх всего, а уведомление: принять сразу или открыть условия; без ответа за год — отказ (2026-12-08)
+        if (e.to === me) this.notice({ key: `peace:${e.from}`, tone: 'good', flag: e.from, title: `${n(e.from)} предлагает мир`,
+          text: (e.takeOccupied && e.provinces > 0 ? `Условие: отдать занятые ими провинции (${e.provinces}).` : 'Белый мир: все остаются при своём.') + ' Ответ — в течение года, иначе отказ.',
+          action: () => this.answerPeace(e.from, true), actionText: 'Принять', open: { kind: 'peaceOffer', from: e.from, takeOccupied: e.takeOccupied, provinces: e.provinces }, openText: 'Условия' });
         else if (e.from === me) this.toast(`Предложение мира отправлено: ${n(e.to)}`, 'info');
         break;
       case 'peaceRejected':
         if (e.from === me) this.toast(`${n(e.to)} отвергает мир`, 'bad');
+        else if (e.to === me && this.closeNoticeKey(`peace:${e.from}`)) this.toast(`Предложение мира от ${n(e.from)} снято — не было ответа`, 'info');
         break;
       case 'eliminated':
+        this.closeNoticeKey(`peace:${e.country}`);
         this.toast(`${n(e.country)} перестаёт существовать — земли достаются: ${n(e.by)}`, e.by === me ? 'good' : 'info');
         break;
       case 'armyDestroyed':
@@ -669,6 +677,12 @@ export class Game {
         if (e.country === me) this.toast(`${e.great ? '★ Великий правитель! ' : ''}Новый правитель: ${e.name}`, e.great ? 'good' : 'info');
         else if (e.great) this.toast(`${n(e.country)}: к власти пришёл ${e.name}`, 'info');
         break;
+      case 'election':
+        if (e.country === me) this.notice({ key: 'election', tone: 'info', title: 'Выборы правителя', text: 'Выберите правителя на 8 лет из трёх кандидатов. Не выберете за год — победит первый.', open: { kind: 'ruler' }, openText: 'Выбрать' });
+        break;
+      case 'bolstered':
+        if (e.country === me) this.toast(`Власть укреплена: легитимность +15 (−${fmtN(e.gold)} золота)`, 'good');
+        break;
       case 'govChanged':
         if (e.country === me) this.toast(`Форма правления: ${GOV[e.gov].name}`, 'good');
         break;
@@ -755,9 +769,19 @@ export class Game {
 
   /** Важное уведомление (не исчезает само; старые вытесняются, если их больше 5) */
   notice(n: Omit<Notice, 'id'>) {
-    this.store.set({ notices: [...this.store.get().notices.slice(-4), { province: this.evLoc, ...n, id: this.toastId++ }] });
+    let rest = n.key ? this.store.get().notices.filter((x) => x.key !== n.key) : this.store.get().notices;
+    // не больше 5: вытесняются старые обычные; ждущие решения (выборы, предложение мира — с ключом) остаются
+    while (rest.length > 4) { const i = rest.findIndex((x) => !x.key); rest = rest.filter((_, j) => j !== (i < 0 ? 0 : i)); }
+    this.store.set({ notices: [...rest, { province: this.evLoc, ...n, id: this.toastId++ }] });
   }
   closeNotice(id: number) { this.store.set({ notices: this.store.get().notices.filter((x) => x.id !== id) }); }
+  /** Снять уведомление по ключу; true — оно было */
+  closeNoticeKey(key: string): boolean {
+    const l = this.store.get().notices;
+    if (!l.some((x) => x.key === key)) return false;
+    this.store.set({ notices: l.filter((x) => x.key !== key) });
+    return true;
+  }
 
   /** Показать место события на карте (клик по уведомлению или тосту) */
   showOnMap(pid: number) { this.focus(pid); this.select(pid); }
@@ -1021,7 +1045,8 @@ export class Game {
   leadArmy(army: number) { this.cmd((me) => ({ type: 'leadArmy', country: me, army })); }
   heirFocus(focus: HeirFocus) { this.cmd((me) => ({ type: 'heirFocus', country: me, focus })); }
   setGov(gov: GovForm) { this.cmd((me) => ({ type: 'setGov', country: me, gov })); }
-  elect(index: number) { this.cmd((me) => ({ type: 'elect', country: me, index })); this.store.set({ modal: null }); }
+  elect(index: number) { this.cmd((me) => ({ type: 'elect', country: me, index })); this.closeNoticeKey('election'); }
+  bolster() { this.cmd((me) => ({ type: 'bolster', country: me })); }
   foundCity(province: number) { this.cmd((me) => ({ type: 'foundCity', country: me, province })); }
   // ---------- освоение и колонии (sim/colonies.ts) ----------
   settle(provinces: number[]) { if (provinces.length) this.cmd((me) => ({ type: 'settle', country: me, provinces })); }
@@ -1201,7 +1226,8 @@ export class Game {
   answerPeace(from: string, accept: boolean) {
     const me = this.store.get().player; if (!me) return;
     this.send({ type: 'answerPeace', country: me, from, accept });
-    this.store.set({ modal: null });
+    this.closeNoticeKey(`peace:${from}`);
+    if (this.store.get().modal?.kind === 'peaceOffer') this.store.set({ modal: null });
   }
   offerPeace(target: string, takeOccupied: boolean) {
     const me = this.store.get().player; if (!me) return;

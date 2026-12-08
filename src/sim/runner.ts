@@ -152,6 +152,7 @@ export class SimRunner {
       case 'leadArmy': sim.leadArmy(m.country, m.army); break;
       case 'heirFocus': sim.heirFocus(m.country, m.focus); break;
       case 'setGov': sim.setGov(m.country, m.gov); break;
+      case 'bolster': sim.bolster(m.country); break;
       case 'elect': sim.elect(m.country, m.index); break;
       case 'foundCity': cities.foundCity(sim, m.country, m.province); break;
       case 'sack': cities.sack(sim, m.country, m.province); break;

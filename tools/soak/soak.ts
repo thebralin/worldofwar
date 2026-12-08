@@ -11,6 +11,7 @@ import { SHIP_CLASSES } from '../../src/data/ships';
 import { BUILDING_BY_ID } from '../../src/data/buildings';
 import { corpsOf } from '../../src/sim/command';
 import * as conference from '../../src/sim/conference';
+import { RULER, hasPerson } from '../../src/data/rulers';
 
 const [scenarioId = '264bc', seedArg = '1', yearsArg = '300', out = 'soak.json'] = process.argv.slice(2);
 const seed = +seedArg, years = +yearsArg;
@@ -182,6 +183,11 @@ function yearSample(y: number) {
     upkeepShare: Math.round((upk.reduce((a, b) => a + b, 0) / Math.max(1, upk.length)) * 100) / 100,
     exhaustion: Math.round(alive.reduce((a, c) => a + c.exhaustion, 0) / Math.max(1, alive.length)),
     biggest: alive.reduce((m, c) => Math.max(m, c.provinces), 0),
+    // власть: стран с живым правителем, из них в смуте и с легитимностью < 35 (2026-12-08)
+    ruled: alive.filter((c) => hasPerson(c.gov)).length,
+    smuta: alive.filter((c) => hasPerson(c.gov) && c.legitimacy < RULER.unrest).length,
+    shaky: alive.filter((c) => hasPerson(c.gov) && c.legitimacy < 35).length,
+    dictators: alive.filter((c) => c.gov === 'dictatorship').length,
   };
   for (const c of UNIT_CLASSES) s[`m_${c}`] = Math.round(((men[c] ?? 0) / Math.max(1, total)) * 1000) / 1000;
   for (const k of SHIP_CLASSES) s[`s_${k}`] = Math.round((ships[k] ?? 0) * 10) / 10;
