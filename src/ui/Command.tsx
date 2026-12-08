@@ -42,7 +42,7 @@ export function MultiPanel({ game, snap, ids }: { game: Game; snap: Snapshot; id
         </span>
       </div>
       <div class="body">
-        <div class="k small">Всего {fmt(total)} чел. · ПКМ по провинции — идут все</div>
+        <div class="k small">Всего {fmt(total)} чел. · {game.store.get().touch ? 'коснитесь провинции — идут все' : 'ПКМ по провинции — идут все'}</div>
         <div class="multi-list">
           {list.map((a) => {
             const k = corpsList.find((x) => x.armies.includes(a.id));
@@ -69,7 +69,7 @@ export function MultiPanel({ game, snap, ids }: { game: Game; snap: Snapshot; id
             {inCorps.length > 0 && <button class="mini" title="Вывести выделенные армии из корпусов" onClick={() => game.corpsRemove(ids)}>Вывести из корпуса</button>}
           </div>
         )}
-        <div class="k small hint">Shift+клик — добавить/убрать армию, Shift+рамка — выделить несколько.</div>
+        <div class="k small hint">{game.store.get().touch ? '«+ в группу» — касанием добавлять и убирать армии, «Рамка» — обвести пальцем.' : 'Shift+клик — добавить/убрать армию, Shift+рамка — выделить несколько.'}</div>
       </div>
     </div>
   );
@@ -189,7 +189,7 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
         </span>
       </div>
       <div class="sb-body">
-        {corpsList.length === 0 && <div class="k small sb-pad">Корпусов нет. Выделите армии (Shift+рамка) и нажмите «Создать корпус».</div>}
+        {corpsList.length === 0 && <div class="k small sb-pad">Корпусов нет. Выделите армии ({game.store.get().touch ? '«Рамка» или «+ в группу»' : 'Shift+рамка'}) и нажмите «Создать корпус».</div>}
         {corpsList.map((k) => {
           const list = k.armies.map((id) => byId.get(id)).filter((a): a is Army => !!a);
           const total = list.reduce((t, a) => t + men(a), 0);
@@ -211,7 +211,7 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
             </div>
           );
         })}
-        {corpsList.length > 0 && <div class="k small sb-pad">Ctrl+ПКМ по вражеской провинции — стрелка наступления корпуса выделенной армии (фронт и «наступать» ставятся сами).</div>}
+        {corpsList.length > 0 && <div class="k small sb-pad">{game.store.get().touch ? 'Стрелка наступления — кнопкой «Стрелка» в корпусе: ведите пальцем от фронта к цели.' : 'Ctrl+ПКМ по вражеской провинции — стрелка наступления корпуса выделенной армии (фронт и «наступать» ставятся сами).'}</div>}
         {loose.length > 0 && (
           <div class="sb-corps">
             <div class="sb-head"><span class="sb-title grow k small">БЕЗ КОРПУСА · {loose.length}</span>
@@ -254,7 +254,7 @@ export function ArmyWindow({ game, snap, corpsId }: { game: Game; snap: Snapshot
           <div class="army-grid">
             <div class="army-col">
               <div class="k small">Корпуса</div>
-              {corpsList.length === 0 && <div class="k small">Корпусов нет. Выделите армии (Shift+рамка) и нажмите «Создать корпус».</div>}
+              {corpsList.length === 0 && <div class="k small">Корпусов нет. Выделите армии ({game.store.get().touch ? '«Рамка» или «+ в группу»' : 'Shift+рамка'}) и нажмите «Создать корпус».</div>}
               {corpsList.map((c) => {
                 const total = c.armies.reduce((s, id) => s + (snap.armies.find((a) => a.id === id) ? men(snap.armies.find((a) => a.id === id)!) : 0), 0);
                 return (

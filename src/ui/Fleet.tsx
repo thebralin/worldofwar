@@ -58,7 +58,7 @@ export function FleetPanel({ game, f, snap, player }: { game: Game; f: Fleet; sn
               onClick={() => { if (confirm(`Расформировать «${f.name}»?`)) game.disbandFleet(f.id); }}>Расформировать флот</button>
           </div>
         )}
-        {mine && <div class="k small hint">ПКМ: по морю — плыть; по своему порту — зайти; по чужому берегу — высадить армии с борта (−15% к атаке в первом бою).</div>}
+        {mine && <div class="k small hint">{game.store.get().touch ? 'Касание' : 'ПКМ'}: по морю — плыть; по своему порту — зайти; по чужому берегу — высадить армии с борта (−15% к атаке в первом бою).</div>}
       </div>
     </div>
   );

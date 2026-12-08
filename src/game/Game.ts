@@ -91,7 +91,23 @@ export interface UIState {
   scenarioLoading: boolean;
   /** свёрнутые панели (плейтест 5): ключ панели → свёрнута; запоминается в браузере */
   collapsed: Record<string, boolean>;
+  /** сенсорный режим (телефоны, 2026-12-08): крупные кнопки, приказ касанием, удержание вместо наведения */
+  touch: boolean;
+  /** настройка сенсорного режима: auto — по первому касанию/мыши */
+  touchPref: TouchPref;
+  /** приказ одним касанием, без подтверждения (настройка; по умолчанию — два касания) */
+  oneTap: boolean;
+  /** цель приказа, показанная касанием и ждущая подтверждения */
+  aim: Aim | null;
+  /** касание по своей армии добавляет её в группу (замена Shift+клик) */
+  multiAdd: boolean;
+  /** следующее протягивание пальцем рисует рамку (замена Shift+перетаскивание) */
+  boxMode: boolean;
 }
+
+export type TouchPref = 'auto' | 'on' | 'off';
+/** Цель приказа на телефоне: первое касание показывает, второе (или «✓») отдаёт приказ */
+export interface Aim { target: number; forecast: Forecast | null; requestId: number }
 
 /** Важное уведомление: заголовок, пояснение и необязательная кнопка действия */
 export interface Notice { id: number; tone: 'bad' | 'good' | 'info'; title: string; text?: string; flag?: string; open?: Modal; openText?: string;
@@ -109,6 +125,8 @@ export class Game {
     uiScale: loadScale(), lobbySave: null, lastSave: null, diploPreview: null, multi: [], orderMode: null, drawPath: [], notices: [],
     sidebar: loadSidebar(), settleMode: false, deal: null, dealPreview: null, dealPick: false,
     scenarioId: DEFAULT_SCENARIO, scenarioLoading: false, collapsed: loadCollapsed(),
+    touchPref: loadPref('wow.touch', 'auto') as TouchPref, touch: loadPref('wow.touch', 'auto') === 'on', oneTap: loadPref('wow.oneTap', '0') === '1',
+    aim: null, multiAdd: false, boxMode: false,
   });
 
   /** Свернуть/развернуть панель (только интерфейс, в симуляцию не уходит) */
@@ -168,6 +186,7 @@ export class Game {
     const focus = this.focusScenario();
 
     this.bindInput();
+    applyTouchClass(this.store.get().touch);
     window.addEventListener('resize', () => { this.resize(); applyScale(this.store.get().uiScale); this.dirty = true; });
     this.store.set({ phase: 'menu', selected: focus });
     // автоматический вход в лобби после «Новой игры» у хоста
@@ -212,6 +231,7 @@ export class Game {
         ghosts: [...this.ghosts.values()].filter((g) => g.until > performance.now()).map((g) => g.army),
       });
     }
+    if (s.aim) this.drawAim(this.labels.ctx, s.aim.target);
     // рамка мульти-выделения
     if (this.box) {
       const ctx = this.labels.ctx, b = this.box;
@@ -465,6 +485,8 @@ export class Game {
       case 'forecast': {
         const p = this.store.get().pending;
         if (p && m.forecast && p.target === m.forecast.target) this.store.set({ pending: { ...p, forecast: m.forecast } });
+        const aim = this.store.get().aim;
+        if (aim && m.forecast && aim.requestId === m.requestId) this.store.set({ aim: { ...aim, forecast: m.forecast } });
         break;
       }
     }
@@ -973,7 +995,7 @@ export class Game {
   }
   select(id: number) {
     this.renderer.selected = id;
-    this.store.set({ selected: id, selectedArmy: 0, selectedFleet: 0, pending: null, multi: [] });
+    this.store.set({ selected: id, selectedArmy: 0, selectedFleet: 0, pending: null, aim: null, multi: [] });
     this.dirty = true;
   }
 
@@ -984,7 +1006,7 @@ export class Game {
     const own = [...new Set(ids)].filter((id) => this.army(id)?.owner === me);
     if (own.length === 1) { this.selectArmy(own[0]); return; }
     this.renderer.selected = 0;
-    this.store.set({ multi: own, selectedArmy: 0, selectedFleet: 0, selected: 0, pending: null });
+    this.store.set({ multi: own, selectedArmy: 0, selectedFleet: 0, selected: 0, pending: null, aim: null });
     this.dirty = true;
   }
   /** Shift+клик: добавить армию в группу или убрать из неё */
@@ -1028,7 +1050,7 @@ export class Game {
   }
   selectFleet(id: number) {
     this.renderer.selected = 0;
-    this.store.set({ selectedFleet: id, selectedArmy: 0, selected: 0, pending: null, multi: [] });
+    this.store.set({ selectedFleet: id, selectedArmy: 0, selected: 0, pending: null, aim: null, multi: [] });
     this.dirty = true;
   }
   fleet(id: number) { return this.store.get().snapshot?.fleets.find((f) => f.id === id); }
@@ -1120,7 +1142,7 @@ export class Game {
   selectArmy(id: number) {
     const a = this.army(id);
     this.renderer.selected = a ? a.province : 0;
-    this.store.set({ selectedArmy: id, selectedFleet: 0, selected: a ? a.province : 0, pending: null, multi: [] });
+    this.store.set({ selectedArmy: id, selectedFleet: 0, selected: a ? a.province : 0, pending: null, aim: null, multi: [] });
     this.dirty = true;
   }
   recruit(province: number, unit: UnitClass, count = 1) {
@@ -1156,12 +1178,12 @@ export class Game {
   disband(army: number) {
     const me = this.store.get().player; if (!me) return;
     this.send({ type: 'disband', country: me, army });
-    this.store.set({ selectedArmy: 0, pending: null });
+    this.store.set({ selectedArmy: 0, pending: null, aim: null });
   }
   /** Расформировать сразу все выделенные армии */
   disbandMany(armies: number[]) {
     this.cmd((me) => ({ type: 'disbandMany', country: me, armies }));
-    this.store.set({ multi: [], selectedArmy: 0, pending: null });
+    this.store.set({ multi: [], selectedArmy: 0, pending: null, aim: null, multiAdd: false });
   }
   disbandFleet(fleet: number) {
     this.cmd((me) => ({ type: 'disbandFleet', country: me, fleet }));
@@ -1196,7 +1218,7 @@ export class Game {
     this.useScenarioData();
     this.send({ type: 'load', save });
     this.loadingSave = true; // туман берётся из сохранения
-    this.store.set({ modal: null, selectedArmy: 0, pending: null });
+    this.store.set({ modal: null, selectedArmy: 0, pending: null, aim: null });
     this.choosePlayer(player);
     this.loadingSave = false;
   }
@@ -1238,6 +1260,124 @@ export class Game {
     this.store.set({ modal });
     if (modal?.kind === 'diplo' && modal.target) this.requestDiplo(modal.target);
   }
+  /** Esc, касание двумя пальцами, «✕»: снять по одному — приказ, режим, окно, цель, выбор */
+  cancel() {
+    const s = this.store.get();
+    if (s.hover && s.touch) { this.setHover(0); return; }
+    if (s.boxMode || s.multiAdd) { this.store.set({ boxMode: false, multiAdd: false }); return; }
+    if (s.orderMode) { this.store.set({ orderMode: null, drawPath: [] }); this.toast('Приказ отменён', 'info'); this.dirty = true; }
+    else if (s.settleMode) this.setSettleMode(false);
+    else if (s.dealPick && s.deal) this.openDeal(s.deal.to);
+    else if (s.modal) this.store.set({ modal: null });
+    else if (s.aim) { this.store.set({ aim: null }); this.dirty = true; }
+    else if (s.pending) this.cancelAttack(); else this.select(0);
+  }
+
+  // ——— сенсорный режим (телефоны, решение 2026-12-08, AI/MOBILE.md) ———
+  /** Включить/выключить сенсорный режим: класс touch у корня меняет раскладку и размеры кнопок */
+  setTouch(on: boolean) {
+    if (this.store.get().touch === on) return;
+    this.store.set({ touch: on, hover: 0 });
+    applyTouchClass(on);
+    applyScale(this.store.get().uiScale);
+  }
+  setTouchPref(v: TouchPref) {
+    savePref('wow.touch', v);
+    this.store.set({ touchPref: v });
+    if (v !== 'auto') this.setTouch(v === 'on');
+  }
+  setOneTap(on: boolean) { savePref('wow.oneTap', on ? '1' : '0'); this.store.set({ oneTap: on, aim: null }); }
+  private setHover(id: number) { this.renderer.hover = id; this.store.set({ hover: id }); this.dirty = true; }
+  /** выбрано то, чему можно отдать приказ касанием */
+  private orderable(): boolean {
+    const s = this.store.get(), me = s.player;
+    return !!me && (s.multi.length > 1 || this.army(s.selectedArmy)?.owner === me || this.fleet(s.selectedFleet)?.owner === me);
+  }
+  /**
+   * Касание карты в сенсорном режиме, когда выбрана армия/группа/флот: первое касание провинции показывает цель
+   * (подсветка, линия, прогноз), второе касание той же провинции или «✓» — приказ. Касание своей армии — выбрать её.
+   * @returns true, если касание обработано
+   */
+  private touchTap(sx: number, sy: number, armyId: number): boolean {
+    const s = this.store.get(), me = s.player;
+    if (s.phase !== 'play' || !me || s.orderMode) return false;
+    const own = armyId > 0 && this.army(armyId)?.owner === me;
+    if (s.multiAdd && own) { this.toggleMulti(armyId); return true; }
+    if (!this.orderable()) return false;
+    if (own && !s.multi.includes(armyId)) return false;
+    if (armyId < 0 && this.fleet(-armyId)?.owner === me && !s.selectedArmy && !s.multi.length) return false;
+    const pid = this.pick(sx, sy);
+    if (!pid) return false;
+    if (s.oneTap) { this.order(pid); return true; }
+    if (s.aim?.target === pid) { this.confirmAim(); return true; }
+    this.setAim(pid);
+    return true;
+  }
+  /** Показать цель приказа (без отправки) и запросить прогноз боя, если там враг */
+  setAim(target: number) {
+    const s = this.store.get(), me = s.player, a = this.army(s.selectedArmy);
+    const requestId = this.requestId++;
+    this.store.set({ aim: { target, forecast: null, requestId } });
+    if (me && a && s.multi.length <= 1 && s.snapshot?.armies.some((x) => x.province === target && this.atWar(me, x.owner))) {
+      this.send({ type: 'forecast', requestId, country: me, army: a.id, target });
+    }
+    sound.play('click');
+    this.dirty = true;
+  }
+  confirmAim() {
+    const aim = this.store.get().aim;
+    if (!aim) return;
+    this.store.set({ aim: null });
+    this.order(aim.target);
+    this.dirty = true;
+  }
+  /** Что произойдёт по приказу в эту провинцию — для полоски подтверждения */
+  aimInfo(target: number): { verb: string; tone: 'go' | 'attack' | 'war' | 'no'; note?: string } {
+    const s = this.store.get(), me = s.player, p = this.province(target);
+    if (!me || !p) return { verb: 'Нельзя', tone: 'no' };
+    const f = this.fleet(s.selectedFleet);
+    if (f && f.owner === me) {
+      if (!p.sea && !p.coastal) return { verb: 'Нельзя', tone: 'no', note: 'флот ходит по морю и заходит в прибрежные провинции' };
+      if (!p.sea && this.controller(target) !== me && !this.isFriendly(me, this.controller(target))) return f.cargo.length ? { verb: 'Высадить', tone: 'attack' } : { verb: 'Нельзя', tone: 'no', note: 'высаживаться некому' };
+      return { verb: p.sea ? 'Плыть' : 'Зайти в порт', tone: 'go' };
+    }
+    if (p.sea) {
+      if (s.multi.length > 1) return { verb: 'Нельзя', tone: 'no', note: 'армии ходят по суше' };
+      return s.snapshot?.fleets.some((x) => x.owner === me && x.zone === target) ? { verb: 'Погрузиться', tone: 'go' } : { verb: 'Нельзя', tone: 'no', note: 'нужен флот' };
+    }
+    if (!this.mayEnter(me, target)) return { verb: 'Объявить войну…', tone: 'war' };
+    if (s.snapshot?.armies.some((x) => x.province === target && this.atWar(me, x.owner))) return { verb: 'Атаковать', tone: 'attack' };
+    return { verb: 'Идти', tone: 'go' };
+  }
+  toggleMultiAdd() { const s = this.store.get(); this.store.set({ multiAdd: !s.multiAdd, boxMode: false }); }
+  toggleBoxMode() { const s = this.store.get(); this.store.set({ boxMode: !s.boxMode, multiAdd: false }); }
+  /** Свои армии, чьи плашки сейчас на экране (свободные — только те, что стоят без дела и не в бою) */
+  selectOnScreen(idleOnly: boolean) {
+    const me = this.store.get().player, snap = this.store.get().snapshot;
+    if (!me || !snap) return;
+    const ids = this.armyLayer.hits.filter((r) => r.id > 0).map((r) => r.id).filter((id) => {
+      const a = this.army(id);
+      return a?.owner === me && (!idleOnly || (!a.path.length && !a.inBattle));
+    });
+    if (!ids.length) { this.toast(idleOnly ? 'На экране нет свободных армий' : 'На экране нет ваших армий', 'info'); return; }
+    this.setMulti([...new Set(ids)]);
+    this.dirty = true;
+  }
+  /** «Следующая свободная армия»: по кругу выбирает стоящие без дела армии и переносит к ним камеру */
+  private idleCursor = 0;
+  nextIdle() {
+    const me = this.store.get().player, snap = this.store.get().snapshot;
+    if (!me || !snap) return;
+    const inCorps = new Set(snap.corps.filter((k) => k.owner === me).flatMap((k) => k.armies));
+    const idle = snap.armies.filter((a) => a.owner === me && !a.path.length && !a.inBattle && !inCorps.has(a.id)).map((a) => a.id).sort((a, b) => a - b);
+    if (!idle.length) { this.toast('Свободных армий нет — все в походе, в бою или в корпусах', 'info'); return; }
+    const next = idle.find((id) => id > this.idleCursor) ?? idle[0];
+    this.idleCursor = next;
+    this.selectArmy(next);
+    const a = this.army(next);
+    if (a) this.focus(a.province);
+  }
+
   confirmAttack() {
     const s = this.store.get();
     if (!s.pending || !s.player) return;
@@ -1360,6 +1500,8 @@ export class Game {
     this.cmd((me) => ({ type: 'corpsArrow', country: me, corps: mode.corps, chain: path }));
     this.toast('Стрелка наступления задана — корпус пойдёт по ней, когда фронт «наступать»', 'good');
   }
+  /** Стереть последний отрезок рисуемой стрелки (кнопка «Стереть» на телефоне) */
+  undoArrow() { const p = this.store.get().drawPath; this.store.set({ drawPath: p.slice(0, Math.max(0, p.length - 3)) }); this.dirty = true; }
   clearArrows(corps: number) { this.cmd((me) => ({ type: 'corpsArrow', country: me, corps, chain: null })); }
 
   /** Цель приказа корпусу выбрана на карте */
@@ -1432,6 +1574,29 @@ export class Game {
     sound.play(hostile ? 'attack' : 'order');
   }
 
+  /** Цель приказа касанием: линии от выбранных армий/флота к цели и рамка цели (цвет — атака/поход/нельзя) */
+  private drawAim(ctx: CanvasRenderingContext2D, target: number) {
+    const s = this.store.get(), p = this.province(target);
+    if (!p) return;
+    const tone = this.aimInfo(target).tone;
+    const col = tone === 'attack' || tone === 'war' ? '#ff7b72' : tone === 'no' ? '#9aa4ae' : '#ffd34d';
+    const from: number[] = s.multi.length > 1 ? s.multi.map((id) => this.army(id)?.province ?? 0)
+      : s.selectedArmy ? [this.army(s.selectedArmy)?.province ?? 0] : s.selectedFleet ? [this.fleet(s.selectedFleet)?.zone ?? 0] : [];
+    const [tx, ty] = this.camera.mapToScreen(p.x, p.y);
+    ctx.save();
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.setLineDash([3, 8]); ctx.lineCap = 'round';
+    for (const pid of new Set(from)) {
+      const q = this.province(pid);
+      if (!q || pid === target) continue;
+      const [x, y] = this.camera.mapToScreen(q.x, q.y);
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(tx, ty, 16, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = col; ctx.globalAlpha = 0.18; ctx.fill();
+    ctx.restore();
+  }
+
   private resize() {
     this.camera?.resize(window.innerWidth, window.innerHeight);
   }
@@ -1446,18 +1611,69 @@ export class Game {
 
   private bindInput() {
     const c = this.mapCanvas;
-    let down: { x: number; y: number; moved: boolean; button: number; shift: boolean } | null = null;
+    let down: { x: number; y: number; moved: boolean; button: number; shift: boolean; touch: boolean } | null = null;
+    // сенсорный ввод (2026-12-08): пальцы на карте, жест двумя пальцами (щипок + сдвиг), удержание
+    const pts = new Map<number, { x: number; y: number }>();
+    let two: { d: number; mx: number; my: number; t0: number; moved: boolean } | null = null;
+    let gestureLock = false; // после жеста двумя пальцами — ждём, пока поднимут все пальцы
+    let hold = 0, held = false;
+    const HOLD_MS = 450;
+    const mid = () => { const v = [...pts.values()]; return { x: (v[0].x + v[1].x) / 2, y: (v[0].y + v[1].y) / 2, d: Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y) }; };
+    const drawing = () => { const k = this.store.get().orderMode?.kind; return k === 'drawFront' || k === 'arrow'; };
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('pointerdown', (e) => {
-      down = { x: e.clientX, y: e.clientY, moved: false, button: e.button, shift: e.shiftKey };
+      const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+      if (this.store.get().touchPref === 'auto') this.setTouch(touch);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { c.setPointerCapture(e.pointerId); } catch { /* указатель уже отпущен */ }
+      if (pts.size === 2) {
+        // второй палец: жест камеры; начатое одним пальцем отменяется (рисунок фронта/стрелки сохраняется)
+        clearTimeout(hold); held = false;
+        if (this.box) { this.box = null; this.dirty = true; }
+        down = null; gestureLock = true;
+        const m = mid();
+        two = { d: m.d, mx: m.x, my: m.y, t0: performance.now(), moved: false };
+        return;
+      }
+      if (pts.size > 2 || gestureLock) return;
+      const s = this.store.get();
+      if (touch && s.hover) this.setHover(0); // карточка удержания закрывается следующим касанием
+      down = { x: e.clientX, y: e.clientY, moved: false, button: e.button, shift: e.shiftKey || (touch && s.boxMode), touch };
       // участок фронта: первый клик (или начало протяжки) — первый конец; второй клик добавится на отпускании
-      if (e.button === 0 && this.store.get().orderMode?.kind === 'drawFront' && !this.store.get().drawPath.length) {
+      if (e.button === 0 && s.orderMode?.kind === 'drawFront' && !s.drawPath.length) {
         const pid = this.pick(e.clientX, e.clientY);
         if (pid && pid <= this.data.map.landCount && this.ourSide(pid)) { this.store.set({ drawPath: [pid] }); this.dirty = true; }
       }
-      c.setPointerCapture(e.pointerId);
+      // удержание пальцем: при выбранной армии — приказ сразу, иначе — сведения о провинции (замена наведения мыши)
+      held = false;
+      if (touch && s.phase === 'play' && !drawing() && !down.shift) {
+        const x = e.clientX, y = e.clientY;
+        hold = window.setTimeout(() => {
+          if (!down || down.moved) return;
+          held = true;
+          navigator.vibrate?.(12);
+          const st = this.store.get();
+          const pid = this.pick(x, y);
+          const own = this.armyLayer.hitTest(x, y);
+          if (this.orderable() && !st.orderMode && !st.settleMode && !st.dealPick && pid && !(own > 0 && this.army(own)?.owner === st.player)) {
+            this.store.set({ aim: null }); this.order(pid);
+          } else if (pid) this.setHover(pid);
+        }, HOLD_MS);
+      }
     });
     c.addEventListener('pointermove', (e) => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (two && pts.size >= 2) {
+        const m = mid();
+        if (two.d > 0 && m.d > 0) this.camera.zoomAt(m.d / two.d, m.x, m.y);
+        this.camera.pan(m.x - two.mx, m.y - two.my);
+        if (Math.abs(m.d - two.d) + Math.abs(m.x - two.mx) + Math.abs(m.y - two.my) > 2) two.moved = true;
+        two.d = m.d; two.mx = m.x; two.my = m.y;
+        this.dirty = true;
+        return;
+      }
+      if (gestureLock) return;
+      if (down && down.touch && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 10) clearTimeout(hold);
       // рисуем участок фронта: левая кнопка зажата — собираем наши провинции под курсором, карта не двигается
       if (down && down.button === 0 && this.store.get().orderMode?.kind === 'drawFront') {
         if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) down.moved = true;
@@ -1467,7 +1683,16 @@ export class Game {
         if (pid && pid <= this.data.map.landCount && this.ourSide(pid) && !path.includes(pid)) { this.store.set({ drawPath: [...path, pid] }); this.dirty = true; }
         return;
       }
-      // Shift + левая кнопка — рамка выделения армий вместо прокрутки карты
+      // стрелка пальцем: протяжка добавляет провинции (карту двигают двумя пальцами)
+      if (down && down.touch && this.store.get().orderMode?.kind === 'arrow') {
+        if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) down.moved = true;
+        if (!down.moved) return;
+        const pid = this.pick(e.clientX, e.clientY);
+        const path = this.store.get().drawPath;
+        if (pid && pid <= this.data.map.landCount && pid !== path[path.length - 1]) this.arrowClick(pid);
+        return;
+      }
+      // Shift + левая кнопка (или кнопка «Рамка» на телефоне) — рамка выделения армий вместо прокрутки карты
       if (down && down.shift && down.button === 0 && this.store.get().phase === 'play') {
         if (down.moved || Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 4) {
           down.moved = true;
@@ -1478,7 +1703,7 @@ export class Game {
       }
       if (down) {
         const dx = e.clientX - down.x, dy = e.clientY - down.y;
-        if (down.moved || Math.abs(dx) + Math.abs(dy) > 4) {
+        if (down.moved || Math.abs(dx) + Math.abs(dy) > (down.touch ? 8 : 4)) {
           down.moved = true;
           this.camera.pan(dx, dy);
           down.x = e.clientX; down.y = e.clientY;
@@ -1486,11 +1711,26 @@ export class Game {
         }
         return;
       }
+      if (e.pointerType !== 'mouse') return; // наведение — только мышью
       const id = this.pick(e.clientX, e.clientY);
       if (id !== this.renderer.hover) { this.renderer.hover = id; this.store.set({ hover: id }); this.dirty = true; }
       c.style.cursor = this.store.get().orderMode ? 'crosshair' : this.armyLayer.hitTest(e.clientX, e.clientY) ? 'pointer' : 'default';
     });
+    const lift = (e: PointerEvent) => {
+      pts.delete(e.pointerId);
+      clearTimeout(hold);
+      if (two) {
+        // короткое касание двумя пальцами без движения — «отмена» (как Esc)
+        if (!pts.size) { if (!two.moved && performance.now() - two.t0 < 350) this.cancel(); two = null; }
+        return true;
+      }
+      if (gestureLock) { if (!pts.size) gestureLock = false; return true; }
+      if (held) { held = false; down = null; return true; }
+      return false;
+    };
     c.addEventListener('pointerup', (e) => {
+      if (lift(e)) { if (!pts.size) gestureLock = false; return; }
+      if (down && down.touch && this.store.get().orderMode?.kind === 'arrow' && down.moved) { down = null; return; }
       if (down && down.button === 0 && this.store.get().orderMode?.kind === 'drawFront') {
         // протянули мышью — готово; кликнули — ждём второй клик (второй конец участка)
         const path = this.store.get().drawPath;
@@ -1505,9 +1745,12 @@ export class Game {
       }
       if (down && !down.moved && down.button === 0 && this.store.get().orderMode?.kind === 'frontPick') { const m = this.store.get().orderMode!; down = null; this.orderTarget(m, this.pick(e.clientX, e.clientY)); return; }
       if (down && !down.moved && down.button === 0 && this.store.get().orderMode?.kind === 'arrow') { down = null; this.arrowClick(this.pick(e.clientX, e.clientY)); return; }
+      // телефон: цель приказа корпусу (наступать/осадить/оборонять) — касанием, а не ПКМ
+      if (down && down.touch && !down.moved && this.store.get().orderMode) { down = null; this.order(this.pick(e.clientX, e.clientY)); return; }
       if (this.box) {
         // рамка: выделить свои армии, чьи плашки попали в неё
         const b = this.box; this.box = null;
+        if (down?.touch) this.store.set({ boxMode: false });
         const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
         const me = this.store.get().player;
         if (this.store.get().settleMode) {
@@ -1534,13 +1777,15 @@ export class Game {
         if (down.button === 2) {
           if (this.store.get().phase === 'play') this.order(this.pick(e.clientX, e.clientY), e.ctrlKey);
         } else {
-          const armyId = this.store.get().phase === 'play' ? this.armyLayer.hitTest(e.clientX, e.clientY) : 0;
+          // палец ловит армию в радиусе ~28 px (плашка мала для пальца)
+          const armyId = this.store.get().phase === 'play' ? this.armyLayer.hitTest(e.clientX, e.clientY, down.touch ? 14 : 0) : 0;
           if (this.store.get().phase === 'menu') { down = null; return; }
           // плейтест 7: «нельзя забрать некоторые земли» — в провинциях, где стоит наша армия, клик попадал в армию,
           // а не в провинцию. В наш ход на конференции клик по земле проигравшего берёт её, даже если там армия.
           if (this.conferenceClick(this.pick(e.clientX, e.clientY))) { down = null; return; }
           if (this.store.get().dealPick && armyId === 0) { this.dealPickClick(this.pick(e.clientX, e.clientY)); down = null; return; }
           if (this.store.get().settleMode && armyId === 0) { this.settleClick(this.pick(e.clientX, e.clientY)); down = null; return; }
+          if (down.touch && this.store.get().touch && this.touchTap(e.clientX, e.clientY, armyId)) { down = null; return; }
           // Shift+клик по своей армии — добавить в группу / убрать из неё
           if (armyId > 0 && down.shift && this.army(armyId)?.owner === this.store.get().player) this.toggleMulti(armyId);
           else if (armyId > 0) this.selectArmy(armyId); else if (armyId < 0) this.selectFleet(-armyId); else this.select(this.pick(e.clientX, e.clientY));
@@ -1548,7 +1793,8 @@ export class Game {
       }
       down = null;
     });
-    c.addEventListener('pointerleave', () => { if (this.renderer.hover) { this.renderer.hover = 0; this.store.set({ hover: 0 }); this.dirty = true; } });
+    c.addEventListener('pointercancel', (e) => { lift(e); if (!pts.size) { gestureLock = false; two = null; } down = null; if (this.box) { this.box = null; this.dirty = true; } });
+    c.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && this.renderer.hover) { this.renderer.hover = 0; this.store.set({ hover: 0 }); this.dirty = true; } });
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.camera.zoomAt(Math.pow(1.0015, -e.deltaY), e.clientX, e.clientY);
@@ -1564,14 +1810,7 @@ export class Game {
       if (/^Digit[1-5]$/.test(e.code)) { this.setSpeed(Number(e.code.slice(5))); return; }
       if (e.code === 'Enter' && this.store.get().orderMode?.kind === 'arrow') { this.finishArrow(); return; }
       if (e.code === 'KeyM') { sound.set({ muted: !sound.settings.muted }); this.toast(sound.settings.muted ? 'Звук выключен (M)' : 'Звук включён (M)', 'info'); return; }
-      if (e.code === 'Escape') {
-        const s = this.store.get();
-        if (s.orderMode) { this.store.set({ orderMode: null, drawPath: [] }); this.toast('Приказ отменён', 'info'); this.dirty = true; }
-        else if (s.settleMode) this.setSettleMode(false);
-        else if (s.dealPick && s.deal) this.openDeal(s.deal.to);
-        else if (s.modal) this.store.set({ modal: null }); else if (s.pending) this.cancelAttack(); else this.select(0);
-        return;
-      }
+      if (e.code === 'Escape') { this.cancel(); return; }
       keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -1600,6 +1839,12 @@ function loadSidebar(): boolean {
   return v;
 }
 
+function loadPref(key: string, def: string): string {
+  try { return localStorage.getItem(key) ?? def; } catch { return def; }
+}
+function savePref(key: string, v: string) { try { localStorage.setItem(key, v); } catch { /* нет хранилища */ } }
+export { savePref };
+
 function loadCollapsed(): Record<string, boolean> {
   try { const v = JSON.parse(localStorage.getItem('wow.collapsed') ?? '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 }
@@ -1620,6 +1865,11 @@ export function fitScale(v: number): number {
   const fit = Math.min(window.innerWidth / UI_MIN_W, window.innerHeight / UI_MIN_H);
   return Math.round(Math.max(0.8, Math.min(v, fit)) * 100) / 100;
 }
+function applyTouchClass(on: boolean) {
+  document.getElementById('ui')?.classList.toggle('touch', on);
+  document.documentElement.classList.toggle('touch', on);
+}
+
 function applyScale(v: number) {
   const el = document.getElementById('ui');
   const z = fitScale(v);

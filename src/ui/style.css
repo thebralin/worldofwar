@@ -518,3 +518,50 @@ span.sb-title { cursor: default; padding-left: 6px; }
 .gov-form { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .gov-form:first-of-type { border-top: none; }
 .gov .mini:disabled { opacity: 0.5; cursor: default; }
+
+/* ——— сенсорный режим (телефоны, 2026-12-08, AI/MOBILE.md): класс touch у #ui и <html> ——— */
+html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+#ui button { touch-action: manipulation; }
+/* кнопки — под палец (масштаб интерфейса на телефоне ~0,8, поэтому в «логических» пикселях они крупнее) */
+#ui.touch .mini { height: 34px; padding: 0 12px; font-size: 13px; }
+#ui.touch .mini.detach { height: 28px; }
+#ui.touch .sq { width: 42px; height: 42px; }
+#ui.touch .menu button { width: 80px; height: 58px; font-size: 12px; }
+#ui.touch .side .x, #ui.touch .modal .x, #ui.touch .notice .x, #ui.touch .sidebar .x { width: 40px; height: 40px; }
+#ui.touch .multi-row { min-height: 40px; }
+#ui.touch input, #ui.touch select { font-size: 16px; min-height: 36px; }
+#ui.touch .hovertip { bottom: 84px; padding: 8px 14px; font-size: 15px; background: var(--panel); border: 1px solid var(--border); }
+
+/* цель приказа касанием: что будет и «✓ / ✕» — над нижним меню, под большим пальцем */
+.aim-bar { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px;
+  width: min(520px, calc(var(--vw) - 24px)); border-left: 3px solid var(--accent); }
+.aim-bar.attack, .aim-bar.war { border-left-color: var(--neg); }
+.aim-bar.attack .aim-verb, .aim-bar.war .aim-verb { color: var(--neg); }
+.aim-bar.no { border-left-color: var(--muted); }
+.aim-bar .aim-verb { color: var(--accent); }
+#ui.touch .aim-bar { bottom: 82px; }
+
+/* инструменты выбора (замена Shift): слева внизу */
+.touch-tools { position: absolute; left: 8px; bottom: 8px; z-index: 5; display: flex; flex-direction: column; }
+.touch-tools button { height: 40px; padding: 0 12px; background: transparent; border: none; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 13px; text-align: left; cursor: pointer; }
+.touch-tools button:last-child { border-bottom: none; }
+.touch-tools button.on { background: var(--accent); color: #111; font-weight: 700; }
+
+/* полоска режима рисования на телефоне: с кнопками, нажимается */
+.order-banner.touch-banner { display: flex; align-items: center; gap: 8px; pointer-events: auto; color: var(--text); padding: 6px 6px 6px 12px; width: min(720px, calc(var(--vw) - 24px)); }
+
+/* подсказка кнопки по удержанию пальца (вне #ui, поэтому без масштаба интерфейса) */
+.touch-tip { position: fixed; z-index: 50; max-width: min(320px, calc(100vw - 16px)); padding: 8px 12px; background: rgba(10, 13, 18, 0.96); border: 1px solid var(--accent);
+  color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.3; pointer-events: none; }
+
+/* телефон: армия, флот, группа и провинция — один лист справа во всю высоту (карта слева видна, цель приказа под рукой) */
+#ui.touch > .side, #ui.touch.sb-open > .side, #ui.touch > .province, #ui.touch > .province.tabbed {
+  left: auto; right: 0; top: 0; bottom: 0; width: 310px; max-height: none; --ph: var(--vh);
+  overflow-y: auto; border-top: none; border-right: none; border-bottom: none; z-index: 6; }
+#ui.touch > .province.tabbed { display: flex; flex-direction: column; overflow: hidden; }
+#ui.touch > .side.collapsed, #ui.touch > .province.collapsed { top: auto; bottom: auto; top: 56px; }
+/* пока открыт лист, список армий не нужен (он во весь экран по кнопке «Армия»), нижнее меню и цель приказа — левее листа */
+#ui.touch:has(> .side, > .province) > .sidebar { display: none; }
+#ui.touch:has(> .side, > .province) > .menu, #ui.touch:has(> .side, > .province) > .aim-bar { left: calc((var(--vw) - 310px) / 2); }
+#ui.touch:has(> .side, > .province) > .time { right: 318px; }
+#ui.touch:has(> .side, > .province) > .toasts { right: 318px; }

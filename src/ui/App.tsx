@@ -28,6 +28,7 @@ import { deleteSave, downloadSave, listSaves, readSaveFile, saveTitle } from '..
 import { SCENARIOS } from '../data/scenarios';
 import type { SaveGame } from '../data/types';
 import { useState } from 'preact/hooks';
+import { AimBar, ControlsBlock, TouchTools } from './Touch';
 import { sound, type SoundSettings } from '../audio/Sound';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('ru-RU');
@@ -61,7 +62,17 @@ export function App({ game }: { game: Game }) {
       {play && army && snap && !conf && <ArmyPanel game={game} army={army} snap={snap} player={player} />}
       {play && fleet && snap && !conf && <FleetPanel game={game} f={fleet} snap={snap} player={player} />}
       {play && s.selected > 0 && !army && !fleet && snap && <ProvincePanel game={game} id={s.selected} snap={snap} player={player} />}
-      {play && s.orderMode && <div class="p order-banner">
+      {play && s.orderMode && s.touch && <div class="p order-banner touch-banner">
+        <span class="grow">{s.orderMode.kind === 'drawFront' ? 'Участок фронта: проведите пальцем вдоль своей границы (или коснитесь начала и конца)'
+          : s.orderMode.kind === 'arrow' ? `Стрелка: ведите пальцем от фронта к цели · ${s.drawPath.length} пров.`
+          : s.orderMode.kind === 'frontPick' ? 'Фронт: коснитесь провинции страны-противника'
+          : s.orderMode.kind === 'attack' ? 'Куда наступать? Коснитесь провинции' : s.orderMode.kind === 'siege' ? 'Какой город осадить? Коснитесь его' : 'Какую область оборонять? Коснитесь её'}
+          <span class="k small"> · два пальца — двигать карту</span></span>
+        {s.orderMode.kind === 'arrow' && <button class="mini" disabled={!s.drawPath.length} onClick={() => game.undoArrow()}>Стереть</button>}
+        <button class="mini" onClick={() => game.cancel()}>Отменить</button>
+        {s.orderMode.kind === 'arrow' && <button class="mini accent-btn" onClick={() => game.finishArrow()}>Готово</button>}
+      </div>}
+      {play && s.orderMode && !s.touch && <div class="p order-banner">
         {s.orderMode.kind === 'drawFront' ? (s.drawPath.length ? 'Участок фронта: теперь кликните второй конец участка · Esc — отмена' : 'Участок фронта: кликните начало и конец участка на нашей границе (или проведите мышью) · Esc — отмена')
           : s.orderMode.kind === 'frontPick' ? 'Фронт: кликните по любой провинции страны-противника — корпус встанет вдоль всей границы с ней · Esc — отмена'
           : s.orderMode.kind === 'arrow' ? <>Стрелка: клики по провинциям от фронта к цели ({s.drawPath.length} пров.) · ПКМ или Enter — готово · Esc — отмена <button class="mini ml" onClick={() => game.finishArrow()}>Готово</button></>
@@ -72,9 +83,11 @@ export function App({ game }: { game: Game }) {
         <button class="mini ml" onClick={() => game.openDeal(s.deal!.to)}>Готово</button>
       </div>}
       {play && s.settleMode && <div class="p order-banner">
-        Освоение: клик по ничейной земле — в очередь / из очереди · Shift+рамка — все в рамке · в очереди {game.settleQueue().length} · Esc — выход
+        {s.touch ? 'Освоение: касание ничейной земли — в очередь / из очереди · «Рамка» — все в рамке' : 'Освоение: клик по ничейной земле — в очередь / из очереди · Shift+рамка — все в рамке'} · в очереди {game.settleQueue().length}{s.touch ? <button class="mini ml" onClick={() => game.cancel()}>Выход</button> : ' · Esc — выход'}
       </div>}
       {play && <BottomMenu game={game} mapMode={s.mapMode} />}
+      {play && s.touch && !s.modal && <TouchTools game={game} />}
+      {play && snap && s.aim && <AimBar game={game} snap={snap} />}
       {s.hover > 0 && <HoverTip game={game} id={s.hover} />}
       {play && <Toasts game={game} toasts={s.toasts} />}
       {play && s.notices.length > 0 && <Notices game={game} />}
@@ -309,7 +322,7 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
         })()}
         {!mine && army.lead ? <div class="k small">♛ армию ведёт правитель</div> : null}
         {mine && <CorpsBlock game={game} snap={snap} army={army} />}
-        {mine && !pend && !battle && <div class="k small hint">ПКМ по провинции — идти; по вражеской армии — сразу атаковать; по морской зоне со своим флотом — погрузиться. Shift+клик / Shift+рамка — выделить несколько армий.</div>}
+        {mine && !pend && !battle && <div class="k small hint">{game.store.get().touch ? 'Коснитесь провинции — покажу цель и прогноз, второе касание — приказ; удержание — приказ сразу. Море со своим флотом — погрузиться.' : 'ПКМ по провинции — идти; по вражеской армии — сразу атаковать; по морской зоне со своим флотом — погрузиться. Shift+клик / Shift+рамка — выделить несколько армий.'}</div>}
       </div>
       {pend && <AttackForecast game={game} pend={pend} />}
     </div>
@@ -579,7 +592,7 @@ function MapModeButton({ game, mapMode }: { game: Game; mapMode: MapMode }) {
         <div class="p mm-pop">
           {MAP_MODES.map((m) => (
             <button class={'mm-item' + (m.id === mapMode ? ' on' : '')} onClick={() => { game.setMapMode(m.id); }}>
-              <span class="grow">{m.name}</span><span class="k small">Shift+{m.key}</span>
+              <span class="grow">{m.name}</span>{!game.store.get().touch && <span class="k small">Shift+{m.key}</span>}
             </button>
           ))}
         </div>
@@ -978,6 +991,8 @@ function GameMenu({ game, snap }: { game: Game; snap: Snapshot }) {
             {[1, 1.2, 1.4, 1.6].map((v) => <button class={'mini' + (Math.abs(s.uiScale - v) < 0.01 ? ' on' : '')} onClick={() => game.setUiScale(v)}>{Math.round(v * 100)}%</button>)}
           </div>
           {fitScale(s.uiScale) < s.uiScale && <div class="k small">Окно небольшое — сейчас {Math.round(fitScale(s.uiScale) * 100)}%, чтобы панели помещались.</div>}
+          <div class="sep" />
+          <ControlsBlock game={game} />
           <div class="sep" />
           <SoundBlock />
           <div class="sep" />

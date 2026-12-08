@@ -602,11 +602,19 @@ export class ArmyLayer {
     ctx.restore();
   }
 
-  hitTest(x: number, y: number): number {
+  /** @param slop запас вокруг плашки (палец толще курсора): точное попадание важнее, потом — ближайшая в запасе */
+  hitTest(x: number, y: number, slop = 0): number {
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const r = this.hits[i];
       if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.id;
     }
-    return 0;
+    if (!slop) return 0;
+    let best = 0, bd = Infinity;
+    for (const r of this.hits) {
+      const dx = Math.max(r.x - x, 0, x - r.x - r.w), dy = Math.max(r.y - y, 0, y - r.y - r.h);
+      const d = Math.hypot(dx, dy);
+      if (d <= slop && d < bd) { bd = d; best = r.id; }
+    }
+    return best;
   }
 }
