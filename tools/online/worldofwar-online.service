@@ -1,0 +1,24 @@
+# systemd-юнит онлайн-сервера (ставит владелец под root — пользователю claude создавать юниты нельзя):
+#   sudo cp worldofwar-online.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#   sudo systemctl enable --now worldofwar-online
+# После этого убрать строки run.sh из `crontab -e` пользователя claude.
+[Unit]
+Description=World of War online server (Bun + Hono)
+After=network.target
+
+[Service]
+User=claude
+WorkingDirectory=/var/www/worldofwar
+Environment=PORT=8787 HOST=127.0.0.1 DIST=/var/www/worldofwar/dist MAX_ROOMS=3
+# партия 1914 на скорости 5 — ~55% ядра VDS; остальные сервисы важнее
+Nice=5
+ExecStart=/home/claude/.bun/bin/bun --smol /var/www/worldofwar/online.js
+Restart=always
+RestartSec=3
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadOnlyPaths=/var/www/worldofwar
+
+[Install]
+WantedBy=multi-user.target

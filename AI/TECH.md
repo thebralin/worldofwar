@@ -50,7 +50,10 @@ src/
   audio/synth.ts       синтезированные эффекты (SfxId → рецепт)
   audio/events.ts      какое событие игры каким звуком (только касающиеся игрока)
   ui/style.css         стили интерфейса
-server/lanServer.ts    LAN-сервер (Node, ws): лобби, авторитетная симуляция, рассылка, проверка прав
+server/room.ts         комната сетевой игры: лобби, авторитетная симуляция, рассылка, проверка прав (PLAYER_CMDS) — общая для LAN и онлайна
+server/lanServer.ts    LAN-сервер (Node, ws внутри Vite): одна комната, хост — игрок с этого компьютера
+server/online.ts       онлайн-сервер (Bun + Hono): комнаты по коду, /api/room, /api/status, статика dist/
+tools/online/          выкладка на VDS: deploy.sh, run.sh (сторож), vhost Caddy, systemd-юнит
   src/net/protocol.ts  протокол LAN: ServerMsg / ClientMsg
   src/game/SimLink.ts  связь с симуляцией: WorkerLink (одиночная) / NetLink (WebSocket, автопереподключение)
   src/sim/runner.ts    игровой цикл + обработка команд, общий для воркера и сервера
@@ -134,7 +137,7 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - Состояние в Simulation: `relBase` (Map, ключ «a|b» по алфавиту), `treaties: Treaty[]` (kind: pact/alliance/trade/vassal; у vassal `a` — сюзерен, `b` — вассал), `pendingProposals`, `coalitions`, `giftUntil`; у CountryState — `threat`, `traded`. Всё это в toSave/fromSave (с миграцией).
 - Функции в sim/diplomacy.ts работают над Simulation (как ai.ts): `evaluate()` → `DiploPreview` (шанс и причины; значение −999 = жёсткий отказ), `act()`, `answer()`, `onWar()` (разрыв пакта, вступление союзников/коалиции), `yearly()`.
 - Вассалы (плейтест 7): `syncVassals()` — вассал вступает во все войны сюзерена (вызывается в `onWar`, `joinWar`, `sign('vassal')`); `vassalStep()` раз в 12 тиков — снимает союзы вассалов, мирит вассала с сюзереном/его союзниками, затем `syncVassals`; `separatePeaceBlock()` — отдельный мир вассала запрещён (`Simulation.offerPeace`); `Simulation.makePeace` заключает мир и за вассалов обеих сторон. В UI — `Game.warBlock()` (зеркало `diplomacy.warBlock` по снимку), `Game.overlordOf/vassalsOf`. Новых полей состояния нет.
-- Команды ToSim: `diplo`, `answerProposal`, `diploPreview` (ответ приходит сообщением `diploPreview`), у `offerPeace` — флаг `vassal`. Все добавлены в PLAYER_CMDS LAN-сервера.
+- Команды ToSim: `diplo`, `answerProposal`, `diploPreview` (ответ приходит сообщением `diploPreview`), у `offerPeace` — флаг `vassal`. Все добавлены в PLAYER_CMDS LAN-сервера (теперь `server/room.ts`).
 - Снимок: `treaties`, `opinions[игрок][страна]` (кэш 12 тиков, сброс `invalidateOpinions()`), `coalitions`, `proposals`.
 - **useStore** (game/Store.ts) всегда возвращает `store.get()`, а не локальную копию: раньше терялись обновления, пришедшие до подписки в useEffect (кнопки дипломатии висели на «оценка…»).
 
@@ -171,6 +174,16 @@ tools/mapgen/          генератор карты (Python): generate.py, scen
 - `sim.recruit(..., opts)` — `costMul` (наценка мобилизации) и `corps` (куда пойдёт отряд). Отряды мобилизации не шлют событий `recruited`.
 - `orderMove(country, army, target, safeOnly, limit)` — `limit` ограничивает глубину поиска пути (ИИ для ближних целей — 250, ИИ вообще — 1500, игрок — 6000).
 - Тесты: `npm run test:cities` (основание, разграбление, расширение, колония), `npm run test:corps` (объединение, корпус, мобилизация, фронт, осада, «нет пути», детерминизм).
+
+## Онлайн-сервер (Bun + Hono, 2026-12-08)
+- Игра в интернете: **https://war.bralin.kz** (VDS). Логика комнаты одна на LAN и онлайн — `server/room.ts` (`Room.connect(conn, local)` → `{message, close}`; `Conn` — `send`, `open`). `lanServer.ts` — переходник для `ws` в Vite, `online.ts` — для Bun.
+- Клиент онлайн-сборки: `npm run build:online` (`VITE_ONLINE=1` → `protocol.ONLINE`). В меню вместо LAN — «Создать комнату» (`POST /api/room` → `{code}`) и «Код комнаты» + «Войти»; ссылка `/?room=КОД` подставляет код. `NetLink` подключается к `/lan?room=КОД`; закрытие с кодом 4404 — комнаты нет, без переподключения. В лобби — код и ссылка «Пригласить» (`lobby.room`), «Выйти из комнаты». Код и имя — в `sessionStorage wow.room` для автовхода после `outdated`/«Новой игры».
+- Хост комнаты — первый вошедший (создатель); если хост ушёл из лобби — следующий. Игроков до 8. Пустое лобби удаляется через 10 мин, начатая партия без игроков — через 3 ч (можно вернуться под своим именем).
+- Лимиты (VDS: 1 ядро, ~0,5 ГБ): комнат до 3 (`MAX_ROOMS`, по умолчанию 4, на VDS `run.sh` ставит 3), новые комнаты не создаются при памяти процесса > 420 МБ, с одного адреса — не больше 5 комнат за 10 мин. Замер: партия 1914 на скорости 5 — ~55% ядра, ~30 МБ памяти, ~650 КБ/с JSON игроку до сжатия (WebSocket со сжатием permessage-deflate).
+- Номер сборки: плагин в `vite.config.ts` кладёт `dist/build.txt`, сервер читает его при старте.
+- Сервер собирается в один файл `bun build server/online.ts --target=bun` (0,5 МБ, без node_modules). VDS: `/var/www/worldofwar/{dist, online.js, run.sh, logs/}`, Bun — `~/.bun/bin/bun` пользователя claude, порт 127.0.0.1:8787. Caddy (`/etc/caddy/vhosts/war.bralin.kz.conf`, копия — `tools/online/`): статика из `dist/` сам, `/lan*` и `/api/*` — на Bun. Процесс держит cron пользователя claude (`@reboot` и каждые 2 мин `run.sh` — запускает, если `/api/status` не отвечает), `nice 5`. Systemd-юнит — `tools/online/worldofwar-online.service` (ставит владелец).
+- Выложить новую версию: `npm run deploy:online` (сборка, rsync, перезапуск). **Перезапуск обрывает идущие партии** — комнаты живут в памяти.
+- Тест: `npm run build:online && npm run test:online` (поднимает сервер сам: комнаты, лимит, 4404, лобби, хост, outdated, имя занято, скорость только у хоста, мусорные сообщения, переподключение).
 
 ## LAN: проверка версии (2026-11-19)
 - Плейтест: у второго игрока была старая версия интерфейса (старая вкладка сама переподключилась к новому хосту / кэш). Теперь `vite.config.ts` при каждом запуске задаёт номер сборки `VITE_BUILD` (клиенту — через `import.meta.env`, серверу — параметром `attachLan(..., build)`). Клиент шлёт его в `hello`; не совпал — сервер отвечает `outdated` (новый клиент перезагружается сам, один раз, и снова входит в лобби) и `error` с текстом «обновите страницу (Ctrl+F5)» для совсем старых клиентов. В лобби такой клиент не попадает.

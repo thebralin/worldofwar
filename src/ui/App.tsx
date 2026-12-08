@@ -28,6 +28,7 @@ import { deleteSave, downloadSave, listSaves, readSaveFile, saveTitle } from '..
 import { SCENARIOS } from '../data/scenarios';
 import type { SaveGame } from '../data/types';
 import { useState } from 'preact/hooks';
+import { ONLINE, ROOM_CODE_RE } from '../net/protocol';
 import { AimBar, ControlsBlock, Minimap, TouchTools } from './Touch';
 import { sound, type SoundSettings } from '../audio/Sound';
 
@@ -823,6 +824,9 @@ function Menu({ game }: { game: Game }) {
   let saved = '';
   try { saved = localStorage.getItem('wow.name') ?? ''; } catch { /* нет хранилища */ }
   const [name, setName] = useState(saved || 'Игрок');
+  // онлайн: код из ссылки-приглашения (?room=XXXXX) подставляется сам
+  const [code, setCode] = useState(() => { try { return (new URLSearchParams(location.search).get('room') ?? '').toUpperCase(); } catch { return ''; } });
+  const codeOk = ROOM_CODE_RE.test(code);
   return (
     <div class="menu-screen">
       <div class="p menu-box">
@@ -834,9 +838,22 @@ function Menu({ game }: { game: Game }) {
         <div class="sep" />
         <label class="k small" for="pname">Имя для сетевой игры</label>
         <input id="pname" class="inp" value={name} maxLength={24} onInput={(e) => setName((e.target as HTMLInputElement).value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) game.startLan(name.trim()); }} />
-        <button class="btn big" disabled={!name.trim()} onClick={() => game.startLan(name.trim())}>Игра по сети (LAN)</button>
-        <div class="k small">Хост запускает игру у себя (<code>npm run dev</code>), остальные открывают в браузере его адрес — он появится в лобби.</div>
+          onKeyDown={(e) => { if (e.key === 'Enter' && name.trim() && !ONLINE) game.startLan(name.trim()); }} />
+        {!ONLINE && <button class="btn big" disabled={!name.trim()} onClick={() => game.startLan(name.trim())}>Игра по сети (LAN)</button>}
+        {!ONLINE && <div class="k small">Хост запускает игру у себя (<code>npm run dev</code>), остальные открывают в браузере его адрес — он появится в лобби.</div>}
+        {ONLINE && (
+          <>
+            <button class="btn big" disabled={!name.trim() || !!code} onClick={() => void game.createRoom(name.trim())}>Создать комнату</button>
+            <div class="row gap join-row">
+              <input class="inp grow" placeholder="Код комнаты" value={code} maxLength={5} autoCapitalize="characters" spellcheck={false}
+                onInput={(e) => setCode((e.target as HTMLInputElement).value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                onKeyDown={(e) => { if (e.key === 'Enter' && name.trim() && codeOk) game.startLan(name.trim(), code); }} />
+              <button class="btn" disabled={!name.trim() || !codeOk} onClick={() => game.startLan(name.trim(), code)}>Войти</button>
+            </div>
+            {s.netError && <div class="small neg">{s.netError}</div>}
+            <div class="k small">Создайте комнату и отправьте друзьям код или ссылку из лобби. Страны без игроков ведёт ИИ; вышедшего игрока тоже — он может вернуться под тем же именем.</div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -865,6 +882,7 @@ function Lobby({ game, selected }: { game: Game; selected: number }) {
               {!p.online && <span class="small neg">не в сети</span>}
             </div>
           ))}
+          {lobby?.room && <RoomInvite code={lobby.room} />}
           {lobby && me?.host && lobby.addresses.length > 0 && (
             <div class="addr small">Второй игрок открывает в браузере:<br />{lobby.addresses.map((a) => <code>{a}</code>)}</div>
           )}
@@ -880,6 +898,7 @@ function Lobby({ game, selected }: { game: Game; selected: number }) {
           {lobby && me?.host && <SaveList game={game} mode="lan" />}
           {lobby && me?.host && <button class="btn-red" disabled={!allPicked} onClick={() => game.lanStart()}>{allPicked ? (s.lobbySave ? 'Продолжить игру' : 'Начать игру') : 'Ждём выбора стран…'}</button>}
           {lobby && !me?.host && <div class="k small">Игру начнёт хост, когда все выберут страны.</div>}
+          {ONLINE && <button class="mini" onClick={() => game.leaveRoom()}>Выйти из комнаты</button>}
         </div>
       </div>
       {lobby && owner && (
@@ -898,13 +917,32 @@ function Lobby({ game, selected }: { game: Game; selected: number }) {
   );
 }
 
+/** Онлайн: код комнаты и ссылка-приглашение */
+function RoomInvite({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false);
+  const link = `${location.origin}/?room=${code}`;
+  const share = async () => {
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: 'World of War', text: `Комната ${code}`, url: link }); return; }
+      await navigator.clipboard.writeText(link);
+      setCopied(true); setTimeout(() => setCopied(false), 1500);
+    } catch { /* отменили или нет доступа к буферу */ }
+  };
+  return (
+    <div class="addr small room-invite">
+      Код комнаты: <b class="room-code">{code}</b>
+      <div class="row gap"><code class="grow">{link}</code><button class="mini" onClick={() => void share()}>{copied ? 'Скопировано' : 'Пригласить'}</button></div>
+    </div>
+  );
+}
+
 function NetBadge({ game }: { game: Game }) {
   const s = useStore(game.store);
   const players = s.lobby?.players ?? [];
   return (
     <div class="p netbadge">
       <span class={'dot ' + (s.net === 'online' ? 'on' : 'off')} />
-      <span class="small">LAN</span>
+      <span class="small">{ONLINE ? 'Онлайн' : 'LAN'}</span>
       {players.map((p) => p.country && (
         <span class="np" title={`${p.name}${p.online ? '' : ' (не в сети — страну ведёт ИИ)'}`}>
           <Flag cid={p.country} color={game.countryColors.get(p.country)!} w={16} h={11} />

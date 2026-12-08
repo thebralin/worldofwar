@@ -28,18 +28,22 @@ export class NetLink implements SimLink {
     private name: string,
     private onServer: (m: ServerMsg) => void,
     private onStatus: (s: NetStatus) => void,
+    /** код комнаты онлайн-сервера (в LAN — нет) */
+    private room?: string,
   ) { this.connect(); }
 
   private connect() {
     this.onStatus('connecting');
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}${LAN_PATH}`);
+    const ws = new WebSocket(`${proto}://${location.host}${LAN_PATH}${this.room ? `?room=${encodeURIComponent(this.room)}` : ''}`);
     this.ws = ws;
     ws.onopen = () => { this.onStatus('online'); this.raw({ type: 'hello', name: this.name, build: CLIENT_BUILD }); };
     ws.onmessage = (e) => { try { this.onServer(JSON.parse(e.data)); } catch { /* битое сообщение — пропускаем */ } };
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       this.ws = null;
-      if (this.closed) return;
+      // 4404 — такой комнаты на сервере нет: переподключаться бессмысленно
+      if (e.code === 4404) this.closed = true;
+      if (this.closed) { this.onStatus('offline'); return; }
       this.onStatus('offline');
       setTimeout(() => !this.closed && this.connect(), 2000);
     };

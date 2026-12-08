@@ -20,7 +20,7 @@ export type ServerMsg =
   | { type: 'welcome'; you: number }
   /** версия клиента устарела — перезагрузить страницу */
   | { type: 'outdated' }
-  | { type: 'lobby'; players: LobbyPlayer[]; started: boolean; addresses: string[]; save: { name: string; year: number } | null; /** туман войны */ fog: boolean; /** сценарий партии */ scenario: string }
+  | { type: 'lobby'; players: LobbyPlayer[]; started: boolean; addresses: string[]; save: { name: string; year: number } | null; /** туман войны */ fog: boolean; /** сценарий партии */ scenario: string; /** код комнаты (онлайн-сервер) */ room?: string }
   | { type: 'saveData'; save: SaveGame }
   | { type: 'sim'; msg: FromSim }
   | { type: 'error'; text: string };
@@ -39,3 +39,12 @@ export type ClientMsg =
   | { type: 'cmd'; cmd: ToSim };
 
 export const LAN_PATH = '/lan';
+
+/** Онлайн-сервер (Bun + Hono, server/online.ts): POST — создать комнату, ответ { code } или { error } */
+export const ROOM_API = '/api/room';
+/** Код комнаты: 5 букв/цифр без похожих (0/O, 1/I) */
+export const ROOM_CODE_RE = /^[A-HJ-NP-Z2-9]{5}$/;
+/**
+ * Онлайн-сборка (`npm run build:online`, VITE_ONLINE=1): вместо «Игры по сети (LAN)» — комнаты по коду.
+ */
+export const ONLINE: boolean = (import.meta as unknown as { env?: { VITE_ONLINE?: string } }).env?.VITE_ONLINE === '1';

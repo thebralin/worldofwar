@@ -25,7 +25,7 @@ import { Store } from './Store';
 import { sound } from '../audio/Sound';
 import { battleSfx, eventSfx } from '../audio/events';
 import { NetLink, WorkerLink, type NetStatus, type SimLink } from './SimLink';
-import type { LobbyPlayer, ServerMsg } from '../net/protocol';
+import { ONLINE, ROOM_API, type LobbyPlayer, type ServerMsg } from '../net/protocol';
 
 export type Phase = 'loading' | 'menu' | 'pick' | 'lobby' | 'play' | 'error';
 
@@ -39,7 +39,7 @@ export type Modal = { kind: 'war'; target: string } | { kind: 'peace'; target: s
 /** frontPick — клик по стране противника: фронт по всей границе с ней (плейтест 4) */
 export interface OrderMode { corps: number; kind: 'attack' | 'siege' | 'defend' | 'drawFront' | 'arrow' | 'frontPick' }
 
-export interface LobbyState { players: LobbyPlayer[]; started: boolean; addresses: string[]; you: number; fog: boolean }
+export interface LobbyState { players: LobbyPlayer[]; started: boolean; addresses: string[]; you: number; fog: boolean; /** код комнаты (онлайн) */ room?: string }
 export interface PendingAttack { army: number; target: number; forecast: Forecast | null }
 
 export interface UIState {
@@ -199,7 +199,8 @@ export class Game {
       if (sessionStorage.getItem('wow.autolan')) {
         sessionStorage.removeItem('wow.autolan');
         const name = localStorage.getItem('wow.name');
-        if (name) this.startLan(name);
+        const room = sessionStorage.getItem('wow.room') ?? undefined;
+        if (name && (!ONLINE || room)) this.startLan(name, room);
       }
     } catch { /* нет хранилища */ }
     this.renderer.selected = focus;
@@ -332,13 +333,34 @@ export class Game {
     this.store.set({ mode: 'single', phase: 'pick' });
   }
 
-  startLan(name: string) {
-    try { localStorage.setItem('wow.name', name); } catch { /* хранилище недоступно */ }
+  /** @param room код комнаты онлайн-сервера (в LAN не нужен) */
+  startLan(name: string, room?: string) {
+    try { localStorage.setItem('wow.name', name); if (room) sessionStorage.setItem('wow.room', room); } catch { /* хранилище недоступно */ }
+    if (room) { try { history.replaceState(history.state, '', `?room=${room}`); } catch { /* не страшно */ } }
     this.store.set({ mode: 'lan', phase: 'lobby', net: 'connecting', netError: undefined });
     this.link = new NetLink(name, (m) => this.onServer(m), (st) => {
       this.store.set({ net: st });
-      if (st === 'offline' && this.store.get().phase === 'play') this.toast('Связь с хостом потеряна — переподключаемся…', 'bad');
-    });
+      if (st === 'offline' && this.store.get().phase === 'play') this.toast(ONLINE ? 'Связь с сервером потеряна — переподключаемся…' : 'Связь с хостом потеряна — переподключаемся…', 'bad');
+    }, room);
+  }
+
+  /** Онлайн: создать комнату на сервере и войти в неё хостом */
+  async createRoom(name: string) {
+    this.store.set({ netError: undefined });
+    try {
+      const r = await fetch(ROOM_API, { method: 'POST' });
+      const j = await r.json() as { code?: string; error?: string };
+      if (!j.code) { this.store.set({ netError: j.error ?? 'Не удалось создать комнату' }); return; }
+      this.startLan(name, j.code);
+    } catch {
+      this.store.set({ netError: 'Сервер не отвечает — проверьте интернет' });
+    }
+  }
+
+  /** Онлайн: выйти из лобби в меню */
+  leaveRoom() {
+    try { sessionStorage.removeItem('wow.room'); history.replaceState(history.state, '', location.pathname); } catch { /* не страшно */ }
+    location.reload();
   }
 
   get isHost(): boolean {
@@ -402,7 +424,7 @@ export class Game {
         this.toast(m.text, 'bad');
         break;
       case 'lobby': {
-        const lobby: LobbyState = { players: m.players, started: m.started, addresses: m.addresses, you: s.lobby?.you ?? 0, fog: m.fog };
+        const lobby: LobbyState = { players: m.players, started: m.started, addresses: m.addresses, you: s.lobby?.you ?? 0, fog: m.fog, room: m.room };
         // хост начал новую партию — перезагружаемся в чистое состояние и сразу входим в лобби
         if (!m.started && s.phase === 'play') {
           try { sessionStorage.setItem('wow.autolan', '1'); } catch { /* нет хранилища */ }

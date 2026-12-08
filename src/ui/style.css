@@ -602,3 +602,9 @@ html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: 
 /* мини-карта (телефон): над инструментами выбора слева */
 .minimap { position: absolute; left: 8px; bottom: 262px; z-index: 5; padding: 3px; line-height: 0; }
 .minimap canvas { display: block; touch-action: none; cursor: pointer; }
+
+/* онлайн-комнаты (server/online.ts) */
+.join-row { align-items: stretch; }
+.join-row .inp { letter-spacing: 3px; text-transform: uppercase; font-weight: 700; min-width: 0; }
+.room-invite .room-code { font-size: 20px; letter-spacing: 4px; color: #ffd34d; }
+.room-invite code { display: inline; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }

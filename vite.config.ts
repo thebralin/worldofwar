@@ -15,6 +15,8 @@ export default defineConfig({
       name: 'world-of-war-lan',
       configureServer(server) { attachLan(server.httpServer as never, process.cwd(), BUILD); },
       configurePreviewServer(server) { attachLan(server.httpServer as never, process.cwd(), BUILD); },
+      // номер сборки для онлайн-сервера (server/online.ts читает dist/build.txt)
+      generateBundle() { this.emitFile({ type: 'asset', fileName: 'build.txt', source: BUILD }); },
     },
   ],
   server: { host: true, port: 5173 },
