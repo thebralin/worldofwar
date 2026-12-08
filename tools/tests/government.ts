@@ -47,6 +47,23 @@ for (let i = 0; i < 48 * 2; i++) { sim.step(); if (sim.events.some((e) => e.kind
 ok('ИИ в смуте при деньгах укрепил власть', bolstered);
 ok(`ИИ вышел из смуты (легитимность ${Math.round(ai.legitimacy)})`, ai.legitimacy >= RULER.unrest);
 
+// 4. земля отпала не завоеванием (мятежники вернули столицу прежнему хозяину) — обкатка, раунд 20
+const landOf = (cid: string) => [...sim.owners].filter(([, o]) => o === cid).map(([p]) => p);
+const capOf = (cid: string) => sim.capitals.get(cid)!;
+const a1 = 'illyria', a1cap = capOf(a1);
+ok(`у ${a1} больше одной провинции`, landOf(a1).length > 1);
+sim.setOwner(a1cap, 'macedon');
+for (let i = 0; i < 12; i++) sim.step();
+ok(`столица ${a1} перенесена на свою землю`, sim.owners.get(capOf(a1)) === a1 && capOf(a1) !== a1cap && sim.countries.get(a1)!.alive);
+const a2 = [...sim.countries.values()].find((c) => c.alive && c.id !== 'rome' && c.id !== 'carthage' && c.id !== a1 && landOf(c.id).length > 0 && !sim.players.has(c.id))!.id;
+console.log(`   без земли остаётся: ${a2} (${landOf(a2).length} пров.)`);
+sim.events = [];
+for (const p of landOf(a2)) sim.setOwner(p, 'thrace');
+let gone = false;
+for (let i = 0; i < 12; i++) { sim.step(); if (sim.events.some((e) => e.kind === 'eliminated' && e.country === a2)) gone = true; sim.events = []; }
+ok(`${a2} без земли — перестали существовать (событие)`, gone && !sim.countries.get(a2)!.alive);
+ok(`у ${a2} не осталось армий`, ![...sim.armies.values()].some((a) => a.owner === a2));
+
 ok('сохранение → продолжение совпадает', sameAfterReload(sim, 48 * 2));
 console.log(fails ? `ПРОВАЛОВ: ${fails}` : 'всё OK');
 process.exit(fails ? 1 : 0);

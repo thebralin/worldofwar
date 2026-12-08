@@ -948,6 +948,28 @@ export class Simulation {
     // вся страна оккупирована одним врагом — аннексия
     for (const p of theirs) this.setOwner(p, by);
     diplo.addThreat(this, by, theirs.length * diplo.DIPLO.threatAnnex);
+    this.eliminate(victim, by);
+  }
+
+  /**
+   * Страна, потерявшая землю не завоеванием (отпала столица у мятежников, смута, сделки): без провинций — гибнет,
+   * столица на чужой земле — переносится. Раз в 12 тиков (обкатка 2026-12-08, раунд 20: сарматы потеряли
+   * последнюю провинцию — столицу — мятежникам и ~30 лет «жили» без земли).
+   */
+  private sweepLandless() {
+    for (const c of this.countries.values()) {
+      if (!c.alive || c.id === REBELS) continue;
+      const cap = this.capitals.get(c.id);
+      if (cap !== undefined && this.owners.get(cap) === c.id) continue;
+      const theirs = [...this.owners].filter(([, o]) => o === c.id).map(([p]) => p);
+      if (theirs.length) { this.capitals.set(c.id, theirs.find((p) => !this.controllers.has(p)) ?? theirs[0]); continue; }
+      this.eliminate(c.id, (cap !== undefined ? this.owners.get(cap) : undefined) ?? REBELS);
+    }
+  }
+
+  /** Страна перестаёт существовать: армии, флот, авиация, договоры, войны — снимаются */
+  private eliminate(victim: string, by: string) {
+    const c = this.countries.get(victim)!;
     this.treaties = this.treaties.filter((t) => t.a !== victim && t.b !== victim);
     c.alive = false;
     for (const a of [...this.armies.values()]) if (a.owner === victim) this.armies.delete(a.id);
@@ -1012,7 +1034,7 @@ export class Simulation {
     if (this.tick % 4 === 0) governor.governorStep(this); // очереди построек и губернаторы
     cities.runFounding(this);
     colonies.settleStep(this); // освоение ничейных земель без войск
-    if (this.tick % 12 === 0) this.expirePeaceOffers();
+    if (this.tick % 12 === 0) { this.expirePeaceOffers(); this.sweepLandless(); }
     if (this.tick % 12 === 0) { exhaustion.exhaustionStep(this); diplo.vassalStep(this); conference.conferenceStep(this); } // усталость, вассалы, капитуляции
     if (this.tick % SUPPLY.every === 0) supply.supplyStep(this); // снабжение: потери армий сверх лимита провинции
     if (this.tick % 12 === 6) { unrest.unrestStep(this); templates.reinforceStep(this); } // ассимиляция и бунты; пополнение дивизий
@@ -1195,7 +1217,9 @@ export class Simulation {
     // но только пока она ему ещё нужна: мир, чужое освоение или захват союзником снимают её (обкатка 2026-12-08)
     for (const [pid, sg] of [...this.sieges]) {
       if (besiegers.has(pid)) continue;
-      if (!this.armiesAt(pid).some((x) => x.owner === sg.country) || !this.siegeNeeded(sg.country, pid)) this.sieges.delete(pid);
+      // держит осаду армия, которая стоит или бьётся в провинции; идущие мимо — нет (обкатка, раунд 20: через
+      // провинцию шли новобранцы Византии, и замершая осада 0,9 держалась годами)
+      if (!this.armiesAt(pid).some((x) => x.owner === sg.country && (x.inBattle || !x.path.length)) || !this.siegeNeeded(sg.country, pid)) this.sieges.delete(pid);
     }
     for (const [pid, country] of besiegers) {
       const ctrl = this.controller(pid), own = this.owners.get(pid) ?? null;
