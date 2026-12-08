@@ -79,8 +79,9 @@ export function aiLanding(sim: Simulation, cid: string): number | null {
   for (const f of mine) if (f !== fleet && !f.inBattle && !f.path.length && !f.cargo.length && f.ships.transport > 0 && f.zone !== port) orderFleet(sim, cid, f.id, port);
   if (!fleet) {
     const c = sim.countries.get(cid)!;
-    const building = sim.shipTraining.some((t) => t.country === cid && t.cls === 'transport');
-    if (!building && c.gold > 150 && c.income.gold > 0) {
+    // транспорты уже есть (идут в порт) или строятся — ждём их, а не строим новые (обкатка: транспорты копились десятками)
+    const have = mine.reduce((s, f) => s + f.ships.transport, 0) + sim.shipTraining.filter((t) => t.country === cid && t.cls === 'transport').length;
+    if (have < 2 && c.gold > 150 && c.income.gold > 0) {
       buildShips(sim, cid, port, 2, 'transport');
       sim.events = sim.events.filter((e) => !(e.kind === 'cannotRecruit' && e.owner === cid));
     }
