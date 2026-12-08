@@ -27,7 +27,8 @@
     "test:units": "tsx tools/tests/units.ts",
     "test:ships": "tsx tools/tests/ships.ts",
     "test:air": "tsx tools/tests/air.ts",
-    "test:ailanding": "tsx tools/tests/ailanding.ts"
+    "test:ailanding": "tsx tools/tests/ailanding.ts",
+    "test:aipeace": "tsx tools/tests/aipeace.ts"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

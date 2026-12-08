@@ -398,13 +398,18 @@ function yearlyDiplomacy(sim: Simulation, cid: string) {
 /** Мир между ИИ: проигрывающий отдаёт занятое, затяжная война заканчивается белым миром */
 function aiPeace(sim: Simulation, cid: string) {
   for (const e of sim.enemiesOf(cid)) {
-    if (sim.players.has(e)) continue; // с игроком мир заключает игрок
     const w = sim.wars.find((x) => (x.a === cid && x.b === e) || (x.a === e && x.b === cid));
     if (!w) continue;
     const years = (sim.tick - w.since) / sim.ticksPerYear;
     if (years < 1) continue;
     const occ = [...sim.controllers].filter(([p, ctl]) => ctl === cid && sim.owners.get(p) === e).length;
     const lost = [...sim.controllers].filter(([p, ctl]) => ctl === e && sim.owners.get(p) === cid).length;
+    if (sim.players.has(e)) {
+      // игроку — окно «Принять / Отказать»: после 5 лет войны, примерно раз в 4 года, пока не ответил на прежнее.
+      // Победитель просит занятое, иначе белый мир (обкатка: с игроком, который не знал про мир, войны шли 60–140 лет)
+      if (years >= 5 && !sim.pendingPeace.has(`${cid}>${e}`) && sim.rng.chance(0.06)) sim.offerPeace(cid, e, occ > lost);
+      continue;
+    }
     if (occ > lost && occ > 0 && sim.rng.chance(0.3)) { sim.offerPeace(cid, e, true); continue; }
     if (years > 3 && occ === 0 && lost === 0 && sim.rng.chance(0.2)) { sim.offerPeace(cid, e, false); continue; }
     // устали от войны — ищем белый мир (sim/exhaustion.ts)
