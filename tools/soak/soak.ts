@@ -21,6 +21,8 @@ const scenario = JSON.parse(readFileSync(join(root, `public/map/scenarios/${scen
 const sim = new Simulation(map, scenario);
 // SOAK_PLAYER=rome — эта страна под «пассивным игроком»: ИИ за неё не думает, на предложения и окна никто не отвечает
 const PLAYER = process.env.SOAK_PLAYER || '';
+// SOAK_ACCEPT=1 — «игрок» только принимает предложения мира от ИИ (новичок, который жмёт «Принять» в окне)
+const ACCEPT = process.env.SOAK_ACCEPT === '1';
 sim.players = new Set([PLAYER || '__none']);
 sim.rng = new Rng(seed * 7919 + 13);
 
@@ -186,7 +188,15 @@ let fogErrors = 0;
 const startEra = sim.worldEra;
 const slotsBefore = new Map<number, number>();
 const playerStart = PLAYER ? sim.countries.get(PLAYER)?.provinces ?? 0 : 0;
-let playerWarYears = 0;
+let playerWarYears = 0, playerPeaces = 0, playerLongestWar = 0;
+/** Ход «игрока» после тика (и в копии для проверки сохранения — иначе она разошлась бы) */
+function playerActs(s: Simulation, count: boolean) {
+  if (!PLAYER) return;
+  // пассивный игрок на мирной конференции пасует (в настоящей игре конференция ждёт его хода на паузе)
+  if (s.conference && conference.current(s) === PLAYER) conference.act(s, PLAYER, { kind: 'pass' });
+  if (ACCEPT) for (const key of [...s.pendingPeace.keys()]) if (key.endsWith('>' + PLAYER)) { s.answerPeace(PLAYER, key.split('>')[0], true); if (count) playerPeaces++; }
+}
+const playerWarSince = new Map<string, number>();
 outer: for (let y = 0; y < years; y++) {
   const ty = performance.now();
   for (let i = 0; i < 48; i++) {
@@ -197,12 +207,11 @@ outer: for (let y = 0; y < years; y++) {
       for (const [pid, k] of sim.construction) if (k.left <= 1) slotsBefore.set(pid, sim.slots(pid));
       const t1 = performance.now();
       sim.step();
-      // пассивный игрок на мирной конференции пасует (в настоящей игре конференция ждёт его хода на паузе)
-      if (PLAYER && sim.conference && conference.current(sim) === PLAYER) conference.act(sim, PLAYER, { kind: 'pass' });
+      playerActs(sim, true);
       const dt = performance.now() - t1;
       if (dt > maxTickMs) { maxTickMs = dt; maxTickAt = sim.tick; }
       if (pending) {
-        pending.copy.step(); pending.copy.events = [];
+        pending.copy.step(); playerActs(pending.copy, false); pending.copy.events = [];
         if (sim.tick >= pending.at) {
           reloadChecks++;
           if (stable(sim.toSave()) !== stable(pending.copy.toSave())) { reloadFails++; issue('сохранение → загрузка расходится', `тик ${sim.tick}`); }
@@ -256,6 +265,11 @@ outer: for (let y = 0; y < years; y++) {
   // сохранение → загрузка → одинаковое продолжение (две загрузки одного сохранения)
   if (y % 50 === 25) startReloadCheck();
   if (PLAYER && sim.enemiesOf(PLAYER).length) playerWarYears++;
+  if (PLAYER) {
+    const en = new Set(sim.enemiesOf(PLAYER));
+    for (const e of en) if (!playerWarSince.has(e)) playerWarSince.set(e, y);
+    for (const [e, y0] of playerWarSince) { if (!en.has(e)) playerWarSince.delete(e); else playerLongestWar = Math.max(playerLongestWar, y - y0 + 1); }
+  }
   const alive = [...sim.countries.values()].filter((c) => c.alive).length;
   if (alive <= 1) break;
 }
@@ -275,7 +289,7 @@ const result = {
   alive: alive.length, top: alive.sort((a, b) => b.provinces - a.provinces).slice(0, 8).map((c) => ({ id: c.id, prov: c.provinces, era: c.era, gov: c.gov })),
   warsAtEnd: warLen,
   // пассивный игрок: жив ли, провинции на старте и в конце, сколько лет воевал
-  player: PLAYER ? { id: PLAYER, alive: !!sim.countries.get(PLAYER)?.alive, startProv: playerStart, endProv: sim.countries.get(PLAYER)?.provinces ?? 0, warYears: playerWarYears, fellYear: eliminated.find((e) => e.country === PLAYER)?.year ?? null } : null,
+  player: PLAYER ? { id: PLAYER, alive: !!sim.countries.get(PLAYER)?.alive, startProv: playerStart, endProv: sim.countries.get(PLAYER)?.provinces ?? 0, warYears: playerWarYears, longestWar: playerLongestWar, peaces: playerPeaces, accept: ACCEPT, fellYear: eliminated.find((e) => e.country === PLAYER)?.year ?? null } : null,
   battles, yearly,
 };
 writeFileSync(out, JSON.stringify(result));

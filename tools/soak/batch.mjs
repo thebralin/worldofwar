@@ -1,7 +1,7 @@
 // Очередь партий обкатки: не больше N одновременно (ноутбук владельца), низкий приоритет (nice).
 // node tools/soak/batch.mjs <папка> <параллельно> <сценарий:лет:зерно-от:зерно-до> ...
 // пример: node tools/soak/batch.mjs out/r1 3 264bc:450:1:6 1100:350:1:6 1914:150:1:6
-// пятое поле — страна «пассивного игрока» (SOAK_PLAYER): 264bc:450:1:6:rome
+// пятое поле — страна «пассивного игрока» (SOAK_PLAYER): 264bc:450:1:6:rome; rome+ — игрок принимает предложения мира от ИИ
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,10 +20,10 @@ const t0 = Date.now();
 function launch() {
   while (running < +par && next < jobs.length) {
     const j = jobs[next++];
-    const out = join(dir, `${j.sc}-${j.seed}${j.player ? '-' + j.player : ''}.json`);
+    const out = join(dir, `${j.sc}-${j.seed}${j.player ? '-' + j.player.replace('+', '-acc') : ''}.json`);
     if (existsSync(out)) { done++; continue; }
     running++;
-    const p = spawn('nice', ['-n', '10', tsx, join(root, 'tools/soak/soak.ts'), j.sc, String(j.seed), String(j.years), out], { cwd: root, env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=1500', SOAK_PLAYER: j.player } });
+    const p = spawn('nice', ['-n', '10', tsx, join(root, 'tools/soak/soak.ts'), j.sc, String(j.seed), String(j.years), out], { cwd: root, env: { ...process.env, NODE_OPTIONS: '--max-old-space-size=1500', SOAK_PLAYER: j.player.replace('+', ''), SOAK_ACCEPT: j.player.endsWith('+') ? '1' : '' } });
     let tail = '';
     p.stdout.on('data', (d) => { tail += d; });
     p.stderr.on('data', (d) => { tail += d; });
