@@ -1,0 +1,978 @@
+<meta charset="utf-8">
+<title>World of War на телефоне</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<style>
+/* Раскладка: колонка «телефон с макетом» + колонка пояснений; ниже таблица функций и план.
+   Цвета, шрифт и квадратные панели — как в самой игре (AI/ART_DIRECTION.md, вариант D), поэтому страница только тёмная. */
+:root {
+  --bg: #0b1119;
+  --surface: #111923;
+  --panel: rgba(10, 13, 18, 0.92);
+  --btn: #1d232b;
+  --line: rgba(255, 255, 255, 0.14);
+  --ink: #e9ecef;
+  --muted: #9aa4ae;
+  --accent: #ffd34d;
+  --accent-ink: #14110a;
+  --pos: #7ee787;
+  --neg: #ff7b72;
+  --info: #8cb4e8;
+  --sea: #13263a;
+  --rome: #a8473a;
+  --carth: #6b5aa6;
+  --mac: #3d78a8;
+  --gaul: #5b8638;
+  --free: #6e6450;
+  --gold: #e7c25a;
+  --font: 'Roboto Condensed', 'Arial Narrow', Arial, sans-serif;
+  --mono: 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 1140px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 36px 72px; }
+h1, h2, h3 { text-wrap: balance; line-height: 1.15; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 46px); font-weight: 700; }
+h2 { font-size: 26px; font-weight: 700; margin-top: 64px; margin-bottom: 8px; }
+h3 { font-size: 19px; font-weight: 700; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-size: 12px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+.lead { color: var(--muted); font-size: 18px; margin-top: 12px; }
+.muted { color: var(--muted); }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* три правила наверху */
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 28px; }
+.rule { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 14px 16px; }
+.rule b { display: block; font-size: 17px; margin-bottom: 4px; }
+.rule span { color: var(--muted); font-size: 15px; }
+
+/* экран + пояснение */
+.shot { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 36px; }
+.shot.tall { grid-template-columns: minmax(0, 300px) minmax(0, 1fr); }
+@media (max-width: 860px) { .shot, .shot.tall { grid-template-columns: minmax(0, 1fr); } }
+.shot .text { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.shot .tag { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.shot ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; color: var(--ink); }
+.shot li { max-width: 62ch; }
+.shot li b { color: var(--accent); font-weight: 500; }
+.key { font-family: var(--mono); font-size: 13px; background: var(--btn); border: 1px solid var(--line); padding: 0 5px; white-space: nowrap; }
+.legend { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px 10px; align-items: baseline; }
+.legend .co { position: static; }
+
+.phone { background: #05080c; border: 1px solid var(--line); border-radius: 26px; padding: 11px 16px; max-width: 100%; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); }
+.phone.tall { padding: 16px 10px; max-width: 300px; }
+.screen { position: relative; width: 100%; aspect-ratio: 800 / 370; overflow: hidden; background: var(--sea); border-radius: 12px; max-width: 100%; touch-action: manipulation; }
+.phone.tall .screen { aspect-ratio: 380 / 780; }
+.stage { position: absolute; left: 0; top: 0; width: 800px; height: 370px; transform-origin: 0 0; font-size: 13px; line-height: 1.25; user-select: none; -webkit-user-select: none; }
+.stage[data-w="380"] { width: 380px; height: 780px; }
+.stage canvas.map { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.cap { font-size: 13px; color: var(--muted); margin-top: 8px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.cap button { font-family: var(--font); font-size: 14px; background: var(--btn); color: var(--ink); border: 1px solid var(--line); padding: 6px 12px; cursor: pointer; }
+
+/* ——— элементы макета (размеры в «точках телефона»: сцена 800×370 ≈ альбомный телефон) ——— */
+.ab { position: absolute; }
+.pn { background: var(--panel); border: 1px solid var(--line); }
+.row { display: flex; align-items: center; gap: 8px; }
+.col { display: flex; flex-direction: column; gap: 6px; }
+.grow { flex: 1; min-width: 0; }
+.dim { color: var(--muted); }
+.sm { font-size: 11px; }
+.b { font-weight: 700; }
+.acc { color: var(--accent); }
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+.flag { width: 30px; height: 22px; background: var(--c); border: 1px solid rgba(0, 0, 0, 0.5); flex: none; }
+.res { display: flex; align-items: center; gap: 4px; padding: 0 8px; border-left: 1px solid var(--line); height: 100%; }
+.res i { width: 9px; height: 9px; background: var(--c); display: block; }
+.btn { min-width: 44px; height: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--ink); font-family: var(--font); font-size: 13px; background: var(--btn); border: 1px solid var(--line); }
+.btn.acc-b { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.btn.on { outline: 2px solid var(--accent); outline-offset: -2px; }
+.btn.ghost { background: transparent; }
+.pause { width: 14px; height: 16px; border-left: 5px solid var(--ink); border-right: 5px solid var(--ink); }
+.menu { left: 50%; bottom: 6px; transform: translateX(-50%); display: flex; }
+.menu .mb { width: 64px; height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; position: relative; border-left: 1px solid var(--line); }
+.menu .mb:first-child { border-left: none; }
+.menu .mb i { width: 16px; height: 16px; background: var(--c); display: block; }
+.menu .mb.on { background: rgba(255, 211, 77, 0.14); }
+.bd { position: absolute; top: 3px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--neg); color: #111; font-size: 11px; line-height: 16px; text-align: center; font-weight: 700; }
+.nt { width: 52px; height: 46px; font-size: 11px; flex-direction: column; gap: 0; position: relative; border-left: 3px solid var(--accent); }
+.nt.bad { border-left-color: var(--neg); }
+.nt.good { border-left-color: var(--pos); }
+.tok { position: absolute; width: 34px; height: 26px; margin: -13px 0 0 -17px; background: var(--c); border: 2px solid rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; text-shadow: 0 1px 1px #000; }
+.tok.sel { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 211, 77, 0.35); }
+.tok.fleet { border-radius: 13px; }
+.co { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px #000; z-index: 5; }
+.finger { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(255, 255, 255, 0.16); }
+.finger.hold::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; border: 3px solid var(--accent); border-right-color: transparent; border-bottom-color: transparent; }
+.hint { left: 50%; top: 8px; transform: translateX(-50%); padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+.sheet { right: 0; top: 0; bottom: 0; width: 292px; border-right: none; border-top: none; border-bottom: none; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 8px; }
+.grab { width: 36px; height: 4px; background: var(--line); align-self: center; }
+.bar-mini { height: 6px; background: rgba(255, 255, 255, 0.1); flex: 1; position: relative; }
+.bar-mini span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c, var(--pos)); }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 12px; background: var(--btn); border: 1px solid var(--line); }
+.card { padding: 10px 12px; }
+.wnd { inset: 0; background: #0e141c; display: flex; flex-direction: column; }
+.wbar { height: 50px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.tabs { display: flex; height: 100%; }
+.tabs span { display: flex; align-items: center; padding: 0 14px; font-size: 14px; color: var(--muted); border-bottom: 3px solid transparent; }
+.tabs span.on { color: var(--ink); border-bottom-color: var(--accent); }
+.wbody { flex: 1; padding: 12px; display: grid; gap: 10px; min-height: 0; overflow: hidden; }
+.lrow { display: flex; align-items: center; gap: 10px; padding: 0 10px; height: 50px; border-bottom: 1px solid var(--line); }
+.qr { display: grid; grid-template-columns: repeat(11, 1fr); width: 132px; aspect-ratio: 1; background: #fff; padding: 8px; gap: 0; }
+.qr i { background: #000; }
+.qr i.w { background: #fff; }
+svg.ov { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(255, 211, 77, 0.12); } }
+.tok.sel { animation: pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tok.sel { animation: none; } }
+
+/* таблица функций */
+.tblw { overflow-x: auto; margin-top: 16px; border: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+thead th { background: var(--surface); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); position: sticky; top: 0; }
+tbody th { font-weight: 500; width: 22%; }
+td:nth-child(2) { color: var(--muted); width: 26%; }
+tr.grp th { background: #0f1720; color: var(--accent); font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; padding-top: 14px; }
+.st { font-family: var(--mono); font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); white-space: nowrap; margin-left: 4px; }
+.st.has { color: var(--pos); border-color: rgba(126, 231, 135, 0.4); }
+.st.new { color: var(--accent); border-color: rgba(255, 211, 77, 0.4); }
+
+/* уравнители, фазы, вопросы */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 16px; }
+.eq { background: var(--surface); border: 1px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.eq b { font-size: 17px; }
+.eq span { color: var(--muted); font-size: 15px; }
+.gap { margin-top: 20px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--neg); padding: 14px 16px; }
+.gap ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.phases { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; counter-reset: ph; }
+.ph { border: 1px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; background: var(--surface); }
+.ph h3::before { counter-increment: ph; content: 'Этап ' counter(ph) ' · '; color: var(--accent); }
+.ph ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 15px; display: flex; flex-direction: column; gap: 4px; }
+.ph .size { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.qs { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; padding-left: 22px; }
+.qs li { max-width: 72ch; }
+.qs li b { color: var(--accent); font-weight: 500; }
+footer { margin-top: 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+
+<div class="wrap">
+  <header class="stack">
+    <div class="eyebrow">World of War · концепт, 8 декабря 2026</div>
+    <h1>Управление с телефона</h1>
+    <p class="lead">Как перенести каждую функцию игры на сенсорный экран так, чтобы игрок с телефона почти не уступал игроку за ПК, в том числе в одной LAN-партии. Макеты ниже — «кубики»: показывают расположение и жесты, а не итоговую графику. Второй макет можно потрогать.</p>
+  </header>
+
+  <div class="rules">
+    <div class="rule"><b>Альбомная ориентация</b><span>Карта широкая, раскладка ПК переносится почти без перестройки. Портрет — отдельным этапом, если захотите.</span></div>
+    <div class="rule"><b>Палец не промахивается</b><span>Всё, что нажимают, не меньше 44 точек. Касание по армии засчитывается в радиусе ~28 точек, при спорном касании — мини-список.</span></div>
+    <div class="rule"><b>Сначала видно, потом сделано</b><span>Приказ показывает путь, срок и прогноз боя до подтверждения. ПК видит это при наведении, телефон — перед вторым касанием.</span></div>
+  </div>
+
+  <h2>Экраны</h2>
+  <p class="muted">Сцена макета — 800×370 точек, примерно как телефон в альбомной ориентации (844×390), поэтому размеры кнопок на макетах настоящие.</p>
+
+  <!-- 1. Основной экран -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage" data-map="1">
+        <canvas class="map"></canvas>
+        <div class="tok" style="left:290px;top:170px;--c:var(--rome)">12к</div>
+        <div class="tok" style="left:370px;top:130px;--c:var(--rome)">6к</div>
+        <div class="tok" style="left:530px;top:210px;--c:var(--carth)">9к</div>
+        <div class="tok fleet" style="left:410px;top:320px;--c:var(--rome)">4</div>
+
+        <div class="ab pn row" style="left:8px;top:8px;height:44px;padding:0 0 0 7px;gap:0">
+          <span class="flag" style="--c:var(--rome)"></span><b style="padding:0 10px 0 7px;font-size:14px">Рим</b>
+          <span class="res"><i style="--c:var(--gold)"></i>1 240 <span class="pos sm">+32</span></span>
+          <span class="res"><i style="--c:#c98d5a"></i>310</span>
+          <span class="res"><i style="--c:#b99cf0"></i>18</span>
+          <span class="res"><i style="--c:#e8a09a"></i>24к</span>
+        </div>
+        <div class="ab row" style="right:8px;top:8px;gap:4px">
+          <span class="ab-date pn row sm" style="height:44px;padding:0 10px">12 мар · 264 до н.э.</span>
+          <span class="btn pn" style="width:52px"><span class="pause"></span></span>
+          <span class="btn pn">×3</span>
+        </div>
+        <div class="ab col" style="left:8px;top:62px;gap:4px">
+          <span class="btn pn nt bad">Война<b class="bd" style="right:2px">1</b></span>
+          <span class="btn pn nt good">Мир</span>
+          <span class="btn pn nt">Выборы</span>
+        </div>
+        <div class="ab pn menu">
+          <span class="mb"><i style="--c:var(--gold)"></i>Экономика</span>
+          <span class="mb"><i style="--c:#b99cf0"></i>Наука</span>
+          <span class="mb"><i style="--c:var(--info)"></i>Дипломатия<b class="bd">2</b></span>
+          <span class="mb"><i style="--c:#e8a09a"></i>Армия</span>
+          <span class="mb"><i style="--c:var(--gold)"></i>Власть</span>
+          <span class="mb"><i style="--c:var(--gaul)"></i>Карта</span>
+        </div>
+        <span class="co" style="left:196px;top:40px">А</span>
+        <span class="co" style="left:618px;top:40px">Б</span>
+        <span class="co" style="left:58px;top:58px">В</span>
+        <span class="co" style="left:200px;top:318px">Г</span>
+        <span class="co" style="left:310px;top:150px">Д</span>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 1 · карта без выбора</span>
+      <h3>Основной экран</h3>
+      <div class="legend">
+        <span class="co">А</span><span>Страна и ресурсы в одну строку. Касание раскрывает полную шапку: доход по статьям, истощение, войны.</span>
+        <span class="co">Б</span><span>Дата, пауза и скорость. Пауза крупная, всегда на месте и видна даже поверх окон. Касание по «×3» — следующая скорость, удержание — список 1–5.</span>
+        <span class="co">В</span><span>Уведомления стопкой слева: цвет — тип, цифра — сколько. Касание открывает ящик (экран 7). Центр карты свободен.</span>
+        <span class="co">Г</span><span>Нижнее меню как на ПК, кнопки 64×48. «Карта» заменяет <span class="key">Shift+1…5</span>: пять режимов и легенда.</span>
+        <span class="co">Д</span><span>Значки армий крупнее, чем на ПК, и не уменьшаются при отдалении ниже пальца.</span>
+      </div>
+      <p class="muted">Камера: один палец двигает карту, два пальца — щипок (масштаб). Для одной руки: двойное касание с удержанием и движение вверх/вниз.</p>
+    </div>
+  </section>
+
+  <!-- 2. Интерактивный приказ -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage" id="demo" data-map="1">
+        <canvas class="map"></canvas>
+        <svg class="ov" viewBox="0 0 800 370" id="demoPath"></svg>
+        <div class="tok" id="dEnemy" style="--c:var(--carth)">9к</div>
+        <div class="tok sel" id="dArmy" style="--c:var(--rome)">12к</div>
+        <div class="ab pn hint" id="dHint">Коснитесь армии, потом провинции. Второе касание — приказ.</div>
+        <div class="ab pn row" id="dChip" style="padding:4px;gap:4px" hidden>
+          <span id="dChipText" style="padding:0 6px;white-space:nowrap"></span>
+          <span class="btn acc-b" id="dOk" style="height:40px">✓</span>
+          <span class="btn" id="dNo" style="height:40px">✕</span>
+        </div>
+        <div class="ab pn card col" id="dInfo" style="width:230px;gap:4px" hidden></div>
+        <div class="ab pn row" id="dToast" style="left:50%;bottom:10px;transform:translateX(-50%);padding:8px 12px;white-space:nowrap" hidden></div>
+      </div></div></div>
+      <div class="cap"><span>Работает касанием и мышью. Удержание на провинции — сведения о ней.</span><button type="button" id="dReset">Начать заново</button></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 2 · попробуйте · замена ПКМ</span>
+      <h3>Приказ в два касания</h3>
+      <ul>
+        <li>Армия выбрана → касание провинции <b>не меняет выбор</b>, а показывает путь, срок и прогноз боя. Так приказ не уходит по ошибке.</li>
+        <li>Второе касание той же провинции или «✓» — приказ. Касание другой провинции — новый путь.</li>
+        <li>Удержание на провинции, пока армия выбрана, — приказ сразу, без подтверждения. Это быстрый путь для опытных; в настройках можно сделать приказ одним касанием.</li>
+        <li>Снять выбор: «✕», касание двумя пальцами или кнопка «Назад» на Android (вместо <span class="key">Esc</span>).</li>
+        <li>Чтобы выбрать провинцию, пока армия выбрана, — сначала снять выбор. Сама провинция открывается и через «Сведения».</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 3. Армия выбрана -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage" data-map="1">
+        <canvas class="map"></canvas>
+        <div class="tok sel" style="left:290px;top:170px;--c:var(--rome)">12к</div>
+        <div class="tok" style="left:370px;top:130px;--c:var(--rome)">6к</div>
+        <div class="ab row" style="left:8px;top:8px;gap:4px">
+          <span class="btn pn" style="width:52px"><span class="pause"></span></span><span class="btn pn">×3</span>
+          <span class="pn row sm" style="height:44px;padding:0 10px">12 мар · 264 до н.э.</span>
+        </div>
+        <div class="ab pn sheet">
+          <div class="grab"></div>
+          <div class="row"><span class="flag" style="--c:var(--rome);width:22px;height:16px"></span><b class="grow" style="font-size:15px">1-я армия</b><span class="btn ghost" style="height:36px;min-width:36px">✕</span></div>
+          <div class="dim sm">Лаций · стоит · командир: Марк Клавдий</div>
+          <div class="row sm"><span style="width:76px">12 400 чел.</span><span class="bar-mini" style="--c:var(--pos)"><span style="width:86%"></span></span><span>мораль 86%</span></div>
+          <div class="row sm"><span style="width:76px">Снабжение</span><span class="bar-mini" style="--c:var(--gold)"><span style="width:62%"></span></span><span>62%</span></div>
+          <div class="row" style="flex-wrap:wrap;gap:4px">
+            <span class="chip">Пехота 8 000</span><span class="chip">Конница 2 400</span><span class="chip">Лучники 2 000</span>
+          </div>
+          <div class="grid3" style="margin-top:2px">
+            <span class="btn acc-b">Идти</span><span class="btn">Стоп</span><span class="btn">Разделить</span>
+            <span class="btn">Объединить</span><span class="btn">Возглавить</span><span class="btn">Ещё…</span>
+          </div>
+          <div class="dim sm" style="text-align:center">потяните вверх — вся панель: шаблон, улучшить, распустить, корпус</div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 3 · ArmyPanel, ProvincePanel</span>
+      <h3>Выбранное — в листе справа</h3>
+      <ul>
+        <li>В альбомной ориентации высоты мало, поэтому панели армии, флота, авиакрыла и провинции выезжают <b>справа</b>, а не снизу. Карта слева остаётся видна, и цель приказа можно выбрать, не закрывая панель.</li>
+        <li>Лист в двух положениях: краткое (на макете) и полное — потянуть вверх. Полное — это вся нынешняя ArmyPanel, только кнопки 44 точки вместо мини-кнопок.</li>
+        <li>Частые действия — сеткой кнопок; редкие («Распустить», «Улучшить», шаблон) — в «Ещё…», чтобы не нажать случайно.</li>
+        <li>Провинция: тот же лист, вкладки «Обзор / Постройки / Войска» сверху, очередь найма внутри.</li>
+        <li>Время переезжает влево, пока лист открыт: пауза всегда под пальцем.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 4. Группа -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage" data-map="1">
+        <canvas class="map"></canvas>
+        <div class="ab" style="left:236px;top:92px;width:220px;height:130px;border:2px dashed var(--accent);background:rgba(255,211,77,0.07)"></div>
+        <div class="tok sel" style="left:290px;top:170px;--c:var(--rome)">12к</div>
+        <div class="tok sel" style="left:370px;top:130px;--c:var(--rome)">6к</div>
+        <div class="tok sel" style="left:420px;top:190px;--c:var(--rome)">11к</div>
+        <div class="tok sel" style="left:260px;top:120px;--c:var(--rome)">12к</div>
+        <div class="tok" style="left:170px;top:250px;--c:var(--rome)">5к</div>
+        <div class="finger" style="left:456px;top:222px"></div>
+        <div class="ab row" style="right:8px;top:8px;gap:4px"><span class="btn pn" style="width:52px"><span class="pause"></span></span><span class="btn pn">×3</span></div>
+        <div class="ab pn row" style="left:8px;right:8px;bottom:6px;padding:6px;gap:6px">
+          <div class="col" style="gap:0;padding:0 6px;min-width:110px"><b>4 армии</b><span class="dim sm">41 000 чел.</span></div>
+          <span class="btn on">+ касанием</span>
+          <span class="btn on">Рамка</span>
+          <span class="btn">Все на экране</span>
+          <span class="btn">Свободные</span>
+          <span class="btn">В корпус</span>
+          <span class="btn acc-b grow">Идти</span>
+          <span class="btn">✕</span>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 4 · замена Shift+клик и Shift+рамка</span>
+      <h3>Несколько армий сразу</h3>
+      <ul>
+        <li>Когда выбрано больше одной армии, нижнее меню сменяется строкой группы.</li>
+        <li><b>«+ касанием»</b> — каждое касание армии добавляет её в группу или убирает (вместо <span class="key">Shift+клик</span>).</li>
+        <li><b>«Рамка»</b> — следующее движение пальцем рисует рамку, а не двигает карту (вместо <span class="key">Shift+перетаскивание</span>). То же — удержание на пустом месте и протянуть.</li>
+        <li><b>«Все на экране»</b> и <b>«Свободные»</b> — выбрать одним касанием то, что на ПК выбирают рамкой. Это быстрее рамки и на ПК, поэтому кнопки появятся там тоже.</li>
+        <li>Приказ группе — как одной армии: касание цели, подтверждение.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 5. Стрелки и фронт -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage" data-map="1">
+        <canvas class="map"></canvas>
+        <svg class="ov" viewBox="0 0 800 370">
+          <path d="M300 180 C 360 200, 420 190, 470 170 S 560 150, 590 200" fill="none" stroke="#ffd34d" stroke-width="9" stroke-linecap="round" opacity="0.9"/>
+          <path d="M582 186 L 600 214 L 568 208 Z" fill="#ffd34d"/>
+          <path d="M250 90 L 250 300" fill="none" stroke="#8cb4e8" stroke-width="4" stroke-dasharray="10 7"/>
+        </svg>
+        <div class="tok sel" style="left:300px;top:180px;--c:var(--rome)">К1</div>
+        <div class="finger" style="left:592px;top:204px"></div>
+        <div class="ab pn row" style="left:8px;right:8px;top:8px;padding:4px 4px 4px 12px">
+          <div class="grow col" style="gap:0"><b>Стрелка для корпуса «Север»</b><span class="dim sm">ведите пальцем · два пальца — двигать карту</span></div>
+          <span class="btn">Отменить</span><span class="btn">Стереть</span><span class="btn acc-b">Готово</span>
+        </div>
+        <div class="ab pn col" style="left:8px;bottom:6px;padding:8px;gap:6px;width:250px">
+          <div class="row"><b class="grow">Корпус «Север»</b><span class="dim sm">5 армий · 54к</span></div>
+          <div class="row" style="gap:4px"><span class="btn">Держать</span><span class="btn">Фронт</span><span class="btn on">Стрелка</span></div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 5 · замена Ctrl+ПКМ, Enter, рисования фронта</span>
+      <h3>Стрелки и фронты пальцем</h3>
+      <ul>
+        <li>Здесь телефон <b>удобнее</b> мыши: стрелку наступления и линию фронта просто рисуют пальцем.</li>
+        <li>В режиме рисования один палец рисует, два — двигают и масштабируют карту. Сверху всегда видно, что сейчас рисуется и для кого.</li>
+        <li>«Готово» вместо <span class="key">Enter</span>, «Отменить» вместо <span class="key">Esc</span>, «Стереть» убирает последний отрезок.</li>
+        <li>Корпуса и фронты — главный способ воевать с телефона: один приказ управляет пятью армиями. Это основной уравнитель скорости рук (подробнее ниже).</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 6. Долгое нажатие -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage" data-map="1">
+        <canvas class="map"></canvas>
+        <div class="tok" style="left:290px;top:170px;--c:var(--rome)">12к</div>
+        <div class="finger hold" style="left:460px;top:140px"></div>
+        <div class="ab pn card col" style="left:488px;top:66px;width:236px;gap:4px">
+          <div class="row"><span class="flag" style="--c:var(--rome);width:20px;height:14px"></span><b class="grow">Этрурия</b><span class="dim sm">Рим</span></div>
+          <div class="sm">Жители 4 200 · доход +6 · крепость 2</div>
+          <div class="sm">Холмы: защита +25%</div>
+          <div class="sm neg">Река на востоке: атака через неё −20%</div>
+          <div class="row" style="gap:4px;margin-top:4px"><span class="btn grow">Открыть</span><span class="btn">Закрепить</span></div>
+        </div>
+        <div class="ab pn card sm" style="left:330px;bottom:62px;width:210px">Наука — дерево технологий. Сейчас: «Железные мечи», 4 мес.</div>
+        <div class="ab pn menu">
+          <span class="mb"><i style="--c:var(--gold)"></i>Экономика</span>
+          <span class="mb on"><i style="--c:#b99cf0"></i>Наука</span>
+          <span class="mb"><i style="--c:var(--info)"></i>Дипломатия</span>
+          <span class="mb"><i style="--c:#e8a09a"></i>Армия</span>
+          <span class="mb"><i style="--c:var(--gold)"></i>Власть</span>
+          <span class="mb"><i style="--c:var(--gaul)"></i>Карта</span>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 6 · замена наведения мыши</span>
+      <h3>Удержание вместо наведения</h3>
+      <ul>
+        <li>На ПК подсказка появляется при наведении. На телефоне наведения нет, поэтому <b>удержание</b> (~0,4 с) показывает ту же карточку провинции, армии или флота. Кольцо вокруг пальца показывает, что удержание засчитано.</li>
+        <li>«Закрепить» оставляет карточку на экране — можно сравнить две провинции. На ПК такого нет, а пригодилось бы.</li>
+        <li>Удержание на любой кнопке показывает её подсказку (сейчас это <code>title</code>, на телефоне его не видно).</li>
+        <li>Прогноз боя, который на ПК виден при наведении на врага, на телефоне показан в подтверждении приказа (экран 2).</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 7. Уведомления -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage" data-map="1">
+        <canvas class="map"></canvas>
+        <div class="ab" style="inset:0;background:rgba(0,0,0,0.35)"></div>
+        <div class="ab pn col" style="left:0;top:0;bottom:0;width:330px;gap:0;border-left:none;border-top:none;border-bottom:none">
+          <div class="row" style="height:50px;padding:0 6px 0 12px;border-bottom:1px solid var(--line)"><b class="grow">Уведомления · 4</b><span class="btn ghost sm">Скрыть все</span></div>
+          <div class="col" style="padding:8px;gap:6px">
+            <div class="pn row" style="padding:6px 6px 6px 10px;border-left:3px solid var(--neg)"><div class="grow col" style="gap:0"><b>Карфаген объявил войну</b><span class="dim sm">союзники: Нумидия</span></div><span class="btn">Перейти</span></div>
+            <div class="pn row" style="padding:6px 6px 6px 10px;border-left:3px solid var(--pos)"><div class="grow col" style="gap:0"><b>Македония предлагает мир</b><span class="dim sm">ответ до марта 263</span></div><span class="btn">Условия</span><span class="btn acc-b">Принять</span></div>
+            <div class="pn row" style="padding:6px 6px 6px 10px;border-left:3px solid var(--accent)"><div class="grow col" style="gap:0"><b>Выборы правителя</b><span class="dim sm">осталось 3 мес.</span></div><span class="btn">Выбрать</span></div>
+            <div class="pn row" style="padding:6px 6px 6px 10px;border-left:3px solid var(--accent)"><div class="grow col" style="gap:0"><b>Сиракузы взяты</b><span class="dim sm">2-я армия свободна</span></div><span class="btn">Перейти</span></div>
+          </div>
+        </div>
+        <div class="ab pn row sm" style="left:52%;top:10px;padding:7px 12px">Набраны 2 000 пехоты в Риме</div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 7 · Notices, Toasts</span>
+      <h3>Уведомления в ящике</h3>
+      <ul>
+        <li>Важные уведомления (война, мир, выборы, договоры) не висят посреди карты, а собираются в ящик слева. Снаружи видна только стопка значков со счётчиком.</li>
+        <li>Каждое уведомление с крупными кнопками действия. <b>«Перейти»</b> переносит камеру к месту события — искать его на маленькой карте не нужно.</li>
+        <li>Короткие сообщения («набраны», «построено») — одна строка сверху на 2–3 секунды, как сейчас тосты.</li>
+        <li>По желанию — автопауза по важным событиям (вопрос ниже).</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 8. Окно на весь экран -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage">
+        <div class="ab wnd">
+          <div class="wbar">
+            <span class="btn ghost">‹ Карта</span>
+            <div class="tabs grow"><span class="on">Доходы</span><span>Города</span><span>Постройки</span><span>Губернаторы</span></div>
+            <span class="btn" style="width:48px"><span class="pause"></span></span><span class="btn">×3</span>
+          </div>
+          <div class="wbody" style="grid-template-columns:repeat(3,minmax(0,1fr));align-content:start">
+            <div class="pn card col"><span class="dim sm">ЗОЛОТО В МЕСЯЦ</span><b style="font-size:22px" class="pos">+32</b><span class="sm">налоги +58 · торговля +14</span><span class="sm neg">армия −34 · флот −6</span></div>
+            <div class="pn card col"><span class="dim sm">ПРОИЗВОДСТВО</span><b style="font-size:22px">+41</b><span class="sm">мастерские +22 · рудники +19</span><span class="sm dim">хватит на 3 постройки в год</span></div>
+            <div class="pn card col"><span class="dim sm">НАУКА</span><b style="font-size:22px">+18</b><span class="sm">библиотеки +8 · столица +10</span><span class="sm dim">«Железные мечи» через 4 мес.</span></div>
+            <div class="pn" style="grid-column:1 / -1">
+              <div class="lrow"><b class="grow">Рим</b><span class="dim sm">рынок · кузница · казармы</span><span class="btn">Строить</span></div>
+              <div class="lrow"><b class="grow">Капуя</b><span class="dim sm">рынок</span><span class="btn">Строить</span></div>
+              <div class="lrow" style="border-bottom:none"><b class="grow">Тарент</b><span class="dim sm">порт · верфь</span><span class="btn">Строить</span></div>
+            </div>
+          </div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 8 · Экономика, Дипломатия, Власть, Шаблоны, Флот, Авиация, Города, Земли</span>
+      <h3>Окна на весь экран</h3>
+      <ul>
+        <li>Большие окна на телефоне открываются на весь экран, разделы — вкладками сверху. Длинные списки прокручиваются пальцем.</li>
+        <li><b>Пауза и скорость остаются в шапке окна.</b> Игра идёт, пока вы в окне, — остановить её можно, не закрывая окно.</li>
+        <li>Закрыть: «‹ Карта», свайп от края или «Назад» Android. Каждое окно — шаг в истории браузера, поэтому «Назад» не выходит из игры.</li>
+        <li>Подтверждения вроде смены формы правления — свой лист с кнопками вместо системного <code>confirm()</code>.</li>
+        <li>Поля ввода (имя корпуса, поиск страны) поднимаются над клавиатурой.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 9. Наука -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage">
+        <div class="ab wnd">
+          <div class="wbar">
+            <span class="btn ghost">‹ Карта</span>
+            <div class="tabs grow"><span>Дерево</span><span class="on">Доступно сейчас · 5</span></div>
+            <span class="btn" style="width:48px"><span class="pause"></span></span><span class="btn">×3</span>
+          </div>
+          <div class="wbody" style="grid-template-columns:minmax(0,1fr) 300px">
+            <div class="pn">
+              <div class="lrow" style="background:rgba(255,211,77,0.08)"><span class="chip" style="color:var(--accent)">Война</span><b class="grow">Железные мечи</b><span class="dim sm">4 мес.</span></div>
+              <div class="lrow"><span class="chip">Экономика</span><b class="grow">Чеканка монет</b><span class="dim sm">6 мес.</span></div>
+              <div class="lrow"><span class="chip">Государство</span><b class="grow">Единоначалие</b><span class="dim sm">7 мес.</span></div>
+              <div class="lrow"><span class="chip">Море</span><b class="grow">Триремы</b><span class="dim sm">8 мес.</span></div>
+              <div class="lrow" style="border-bottom:none"><span class="chip">Наука</span><b class="grow">Письменность</b><span class="dim sm">9 мес.</span></div>
+            </div>
+            <div class="pn card col">
+              <b style="font-size:16px">Железные мечи</b>
+              <span class="sm">+15% атаки пехоты</span>
+              <span class="sm dim">Открывает: «Легион», «Осадные башни»</span>
+              <span class="sm dim">Нужно: «Бронза» ✓</span>
+              <div style="flex:1"></div>
+              <span class="btn acc-b">Исследовать · 4 мес.</span>
+            </div>
+          </div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 9 · TechTree</span>
+      <h3>Наука: дерево и список</h3>
+      <ul>
+        <li>Дерево остаётся — с щипком и перетаскиванием, как карта. Касание технологии открывает её карточку справа.</li>
+        <li>Вкладка <b>«Доступно сейчас»</b> — короткий список того, что можно изучать прямо сейчас, со сроками. На маленьком экране выбирать по нему быстрее, чем искать по дереву. На ПК её тоже стоит добавить.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 10. Сделка -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage">
+        <div class="ab wnd">
+          <div class="wbar">
+            <span class="btn ghost">‹ Отмена</span>
+            <div class="row grow" style="justify-content:center;gap:4px">
+              <span class="chip">1 · Вы даёте</span><span class="dim">›</span><span class="chip" style="border-color:var(--accent);color:var(--accent)">2 · Вы просите</span><span class="dim">›</span><span class="chip">3 · Итог</span>
+            </div>
+            <span class="btn" style="width:48px"><span class="pause"></span></span>
+          </div>
+          <div class="wbody" style="grid-template-columns:minmax(0,1fr) 260px">
+            <div class="col" style="gap:8px">
+              <div class="row"><span class="flag" style="--c:var(--mac)"></span><b class="grow">Македония</b><span class="dim sm">отношения: прохладные</span></div>
+              <div class="row" style="flex-wrap:wrap;gap:6px">
+                <span class="btn on">Эпир</span><span class="btn">Фессалия</span><span class="btn">Иллирия</span>
+                <span class="btn on">Право прохода</span><span class="btn">Торговый договор</span>
+              </div>
+              <div class="pn row" style="padding:6px 6px 6px 12px"><span class="grow">Золото</span><span class="btn">−100</span><b style="width:60px;text-align:center">300</b><span class="btn">+100</span></div>
+              <div class="dim sm">Провинции можно выбирать и на карте — кнопка «Показать на карте».</div>
+            </div>
+            <div class="pn card col">
+              <span class="dim sm">ОЦЕНКА МАКЕДОНИИ</span>
+              <b class="neg">Скорее откажет</b>
+              <span class="sm">Просите больше, чем даёте: −35</span>
+              <span class="sm">Вы сильнее: +20</span>
+              <div style="flex:1"></div>
+              <div class="row" style="gap:6px"><span class="btn grow">Назад</span><span class="btn acc-b grow">Далее</span></div>
+            </div>
+          </div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 10 · Deal, мирная конференция</span>
+      <h3>Сделка по шагам</h3>
+      <ul>
+        <li>Сейчас сделка — две колонки рядом. На телефоне они не помещаются, поэтому окно разбито на три шага: что даёте → что просите → итог и отправка.</li>
+        <li>Оценка ИИ видна на каждом шаге, а не только в конце.</li>
+        <li>Числа — кнопками «−/+», а не узким полем ввода.</li>
+        <li>Мирная конференция: карта на весь экран, провинции выбираются касанием, очки и требования — в листе справа (как экран 3).</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 11. LAN -->
+  <section class="shot">
+    <div>
+      <div class="phone"><div class="screen"><div class="stage">
+        <div class="ab wnd">
+          <div class="wbar"><b style="padding-left:8px" class="grow">Сетевая игра · 264 до н.э.</b><span class="dim sm" style="padding-right:10px">вы: Игорь</span></div>
+          <div class="wbody" style="grid-template-columns:minmax(0,1fr) 300px">
+            <div class="pn">
+              <div class="lrow"><span class="flag" style="--c:var(--rome)"></span><b class="grow">Андрей · Рим</b><span class="chip">ПК</span><span class="chip" style="color:var(--accent)">хост</span></div>
+              <div class="lrow"><span class="flag" style="--c:var(--carth)"></span><b class="grow">Игорь · Карфаген</b><span class="chip">телефон</span></div>
+              <div class="lrow" style="border-bottom:none"><span class="flag" style="--c:var(--mac)"></span><b class="grow">Оля · Македония</b><span class="chip">телефон</span></div>
+            </div>
+            <div class="pn card col">
+              <span class="dim sm">ПРАВИЛА ПАРТИИ (ВЫБИРАЕТ ХОСТ)</span>
+              <div class="row"><span class="grow sm">Скорость</span><span class="chip" style="color:var(--accent)">не выше ×3</span></div>
+              <div class="row"><span class="grow sm">Пауза</span><span class="chip">любой игрок</span></div>
+              <div class="row"><span class="grow sm">Пауза при войне</span><span class="chip">вкл.</span></div>
+              <div class="sm dim">В партии есть игроки с телефона — рекомендуем скорость не выше ×3.</div>
+            </div>
+          </div>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 11 · Lobby, server/lanServer.ts</span>
+      <h3>LAN: вход по QR и правила партии</h3>
+      <div class="row" style="gap:14px;align-items:flex-start;flex-wrap:wrap">
+        <div class="qr" id="qr" aria-label="Пример QR-кода на экране хоста"></div>
+        <p class="muted" style="flex:1;min-width:200px">Хост на ПК показывает QR со своим адресом в сети (например, <code>http://192.168.1.5:5173</code>). Телефон наводит камеру — и он в лобби, без набора адреса.</p>
+      </div>
+      <ul>
+        <li>Рядом с игроком видно, с чего он играет. Если в партии есть телефоны, лобби само советует ограничить скорость.</li>
+        <li>Пауза уже доступна любому игроку (сейчас так в <code>lanServer.ts</code>), это остаётся.</li>
+        <li>Скорость сейчас меняет только хост. Предлагаю «потолок скорости» в лобби — подробнее в вопросах.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- 12. Портрет -->
+  <section class="shot tall">
+    <div>
+      <div class="phone tall"><div class="screen"><div class="stage" data-w="380" data-map="2">
+        <canvas class="map"></canvas>
+        <div class="tok sel" style="left:150px;top:230px;--c:var(--rome)">12к</div>
+        <div class="tok" style="left:250px;top:170px;--c:var(--carth)">9к</div>
+        <div class="ab pn row" style="left:8px;right:8px;top:8px;height:44px;padding:0 4px 0 7px;gap:0">
+          <span class="flag" style="--c:var(--rome)"></span><span class="res" style="border:none"><i style="--c:var(--gold)"></i>1 240</span><span class="res"><i style="--c:#c98d5a"></i>310</span>
+          <span class="grow"></span><span class="btn" style="width:44px"><span class="pause"></span></span><span class="btn">×3</span>
+        </div>
+        <div class="ab pn col" style="left:0;right:0;bottom:56px;height:300px;padding:10px 12px;gap:8px;border-left:none;border-right:none">
+          <div class="grab"></div>
+          <div class="row"><b class="grow" style="font-size:15px">1-я армия</b><span class="dim sm">12 400 · мораль 86%</span></div>
+          <div class="row sm"><span style="width:76px">Снабжение</span><span class="bar-mini" style="--c:var(--gold)"><span style="width:62%"></span></span><span>62%</span></div>
+          <div class="row" style="flex-wrap:wrap;gap:4px"><span class="chip">Пехота 8 000</span><span class="chip">Конница 2 400</span><span class="chip">Лучники 2 000</span></div>
+          <div class="grid3"><span class="btn acc-b">Идти</span><span class="btn">Стоп</span><span class="btn">Разделить</span><span class="btn">Объединить</span><span class="btn">Возглавить</span><span class="btn">Ещё…</span></div>
+        </div>
+        <div class="ab pn row" style="left:0;right:0;bottom:0;height:56px;gap:0;justify-content:space-around;border-left:none;border-right:none">
+          <span class="col sm" style="align-items:center;gap:2px"><i style="width:16px;height:16px;background:var(--gold);display:block"></i>Экон.</span>
+          <span class="col sm" style="align-items:center;gap:2px"><i style="width:16px;height:16px;background:#b99cf0;display:block"></i>Наука</span>
+          <span class="col sm" style="align-items:center;gap:2px"><i style="width:16px;height:16px;background:var(--info);display:block"></i>Дипл.</span>
+          <span class="col sm" style="align-items:center;gap:2px"><i style="width:16px;height:16px;background:#e8a09a;display:block"></i>Армия</span>
+          <span class="col sm" style="align-items:center;gap:2px"><i style="width:16px;height:16px;background:var(--gold);display:block"></i>Власть</span>
+        </div>
+      </div></div></div>
+    </div>
+    <div class="text">
+      <span class="tag">экран 12 · по желанию, отдельный этап</span>
+      <h3>Портрет: одной рукой</h3>
+      <ul>
+        <li>Если захочется играть одной рукой (в транспорте), портрет — та же игра, только лист выезжает снизу, а меню — пять иконок в самом низу, под большим пальцем.</li>
+        <li>Карта видна хуже: по ширине помещается примерно половина того, что в альбомной. Поэтому портрет — для экономики, дипломатии и спокойных лет, а войну удобнее вести в альбомной.</li>
+        <li>Логика экранов общая, меняется только раскладка. Делать её стоит после альбомной.</li>
+      </ul>
+    </div>
+  </section>
+
+  <h2>Каждая функция: ПК → телефон</h2>
+  <p class="muted">Всё, что сейчас есть в управлении (Game.ts, App.tsx и окна). Метка «новое» — то, чего нет и на ПК, но там оно тоже пригодится.</p>
+  <div class="tblw">
+    <table>
+      <thead><tr><th>Что делаем</th><th>На ПК сейчас</th><th>На телефоне</th></tr></thead>
+      <tbody>
+        <tr class="grp"><th colspan="3">Карта и камера</th></tr>
+        <tr><th>Двигать карту</th><td>ЛКМ-перетаскивание, WASD, стрелки</td><td>Один палец</td></tr>
+        <tr><th>Масштаб</th><td>Колесо мыши</td><td>Щипок двумя пальцами; двойное касание с удержанием и движение вверх-вниз — одной рукой</td></tr>
+        <tr><th>Режим карты</th><td><span class="key">Shift+1…5</span>, кнопка «Карта»</td><td>Кнопка «Карта»: пять режимов плиткой и легенда под ними</td></tr>
+        <tr><th>Обзор всей карты</th><td>Отдалить колесом</td><td>Мини-карта по кнопке, касание по ней переносит камеру <span class="st new">новое</span></td></tr>
+        <tr class="grp"><th colspan="3">Выбор</th></tr>
+        <tr><th>Провинция, армия, флот, авиакрыло</th><td>ЛКМ</td><td>Касание; армии ловятся в радиусе ~28 точек; если рядом несколько — мини-список</td></tr>
+        <tr><th>Добавить в группу</th><td><span class="key">Shift+клик</span></td><td>Кнопка «+ касанием» в строке группы</td></tr>
+        <tr><th>Рамка</th><td><span class="key">Shift+перетаскивание</span></td><td>Кнопка «Рамка» или удержание на пустом месте и протянуть</td></tr>
+        <tr><th>Все армии на экране, все свободные</th><td>Нет, только рамкой</td><td>Кнопки в строке группы <span class="st new">новое</span></td></tr>
+        <tr><th>Следующая свободная армия</th><td>Нет</td><td>Кнопка в «Армии»: по очереди выбирает стоящие без дела армии и переносит к ним камеру <span class="st new">новое</span></td></tr>
+        <tr><th>Сведения при наведении</th><td>Подсказка у курсора</td><td>Удержание ~0,4 с — карточка; «Закрепить» оставляет её на экране</td></tr>
+        <tr><th>Подсказки кнопок</th><td><code>title</code> при наведении</td><td>Удержание на кнопке</td></tr>
+        <tr><th>Снять выбор, отменить</th><td><span class="key">Esc</span></td><td>«✕», касание двумя пальцами, «Назад» на Android</td></tr>
+        <tr class="grp"><th colspan="3">Приказы</th></tr>
+        <tr><th>Идти, атаковать</th><td>ПКМ по провинции; прогноз боя при наведении</td><td>Касание цели → путь, срок, прогноз → «✓» или второе касание. Удержание — сразу</td></tr>
+        <tr><th>Приказ группе</th><td>ПКМ при нескольких выбранных</td><td>Так же, из строки группы</td></tr>
+        <tr><th>Стрелка корпусу</th><td><span class="key">Ctrl+ПКМ</span>, <span class="key">Enter</span></td><td>Режим «Стрелка»: рисовать пальцем, «Готово»</td></tr>
+        <tr><th>Линия фронта, выбор фронта</th><td>Режимы drawFront и frontPick мышью</td><td>Пальцем; два пальца двигают карту, пока рисуете</td></tr>
+        <tr><th>Погрузить на флот, высадить</th><td>Кнопка, затем клик по флоту</td><td>Кнопка в листе армии, затем касание флота с подтверждением</td></tr>
+        <tr><th>Основать город, осваивать землю</th><td>Режим выбора провинции</td><td>Тот же режим, полоска сверху «Выберите провинцию · Отмена»</td></tr>
+        <tr><th>Миссии авиации</th><td>Кнопка, затем клик по цели</td><td>Как приказ армии: цель → подтверждение</td></tr>
+        <tr class="grp"><th colspan="3">Время</th></tr>
+        <tr><th>Пауза</th><td><span class="key">Пробел</span>, кнопка</td><td>Крупная кнопка, видна всегда, в том числе поверх окон</td></tr>
+        <tr><th>Скорость 1–5</th><td><span class="key">1…5</span>, кнопки</td><td>Касание — следующая скорость, удержание — список</td></tr>
+        <tr><th>Автопауза по событиям</th><td>Нет</td><td>Галочки в настройках: война, мир, выборы, армия разбита <span class="st new">новое</span></td></tr>
+        <tr class="grp"><th colspan="3">Панели</th></tr>
+        <tr><th>Армия, флот, авиакрыло</th><td>Панель снизу слева, мини-кнопки</td><td>Лист справа: краткий и полный; кнопки 44 точки; редкие действия в «Ещё…»</td></tr>
+        <tr><th>Провинция</th><td>Панель со вкладками</td><td>Тот же лист, вкладки сверху</td></tr>
+        <tr><th>Очередь найма</th><td>Список у панели</td><td>Внутри листа провинции; счётчик на кнопке «Армия»</td></tr>
+        <tr><th>Боковая панель армий и корпусов</th><td>Кнопка «Армия», панель справа</td><td>Список на весь экран с фильтрами «свободные / в бою / мало снабжения»; касание выбирает армию и переносит камеру</td></tr>
+        <tr><th>Шапка страны и ресурсы</th><td>Полная строка сверху</td><td>Сжатая строка; касание раскрывает подробности</td></tr>
+        <tr class="grp"><th colspan="3">Окна</th></tr>
+        <tr><th>Экономика, Дипломатия, Власть, Шаблоны, Флот, Авиация, Города, Земли</th><td>Окна посреди экрана</td><td>На весь экран, разделы вкладками, пауза в шапке</td></tr>
+        <tr><th>Наука</th><td>Дерево</td><td>Дерево со щипком + вкладка «Доступно сейчас» <span class="st new">новое</span></td></tr>
+        <tr><th>Сделка</th><td>Две колонки</td><td>Три шага: даёте → просите → итог</td></tr>
+        <tr><th>Мирная конференция</th><td>Панель + клики по карте</td><td>Карта + лист справа; провинции касанием</td></tr>
+        <tr><th>Корпус</th><td>Окно корпуса</td><td>Лист справа, приказы корпусу крупными кнопками</td></tr>
+        <tr><th>Подтверждения</th><td>Системный <code>confirm()</code></td><td>Свой лист «Да / Отмена»</td></tr>
+        <tr><th>Поля ввода</th><td>Клавиатура</td><td>Экранная клавиатура; окно сдвигается, чтобы поле было видно</td></tr>
+        <tr class="grp"><th colspan="3">Сообщения</th></tr>
+        <tr><th>Важные уведомления</th><td>Стопка по центру сверху</td><td>Значки слева + ящик; «Перейти» к месту события</td></tr>
+        <tr><th>Короткие сообщения</th><td>Тосты</td><td>Одна строка сверху</td></tr>
+        <tr><th>Звук</th><td><span class="key">M</span></td><td>Кнопка в меню игры</td></tr>
+        <tr class="grp"><th colspan="3">Меню и сеть</th></tr>
+        <tr><th>Новая игра, сохранения, настройки</th><td>Меню</td><td>То же, кнопки крупнее; масштаб интерфейса подбирается под экран сам</td></tr>
+        <tr><th>Сохранение</th><td>Вручную и автосохранение</td><td>Плюс сохранение при сворачивании: телефон может закрыть вкладку в фоне</td></tr>
+        <tr><th>Вход в LAN</th><td>Адрес вручную</td><td>QR на экране хоста</td></tr>
+        <tr><th>Пауза в LAN</th><td>Любой игрок <span class="st has">уже есть</span></td><td>Так же</td></tr>
+        <tr><th>Скорость в LAN</th><td>Только хост</td><td>Потолок скорости в лобби (вопрос ниже)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Чтобы телефон не проигрывал ПК</h2>
+  <p class="muted">Телефон медленнее в одном — в скорости рук: мышь кликает быстрее и точнее, чем палец по маленькой карте. Поэтому выигрывает не точность касаний, а то, сколько дела делает одно касание.</p>
+  <div class="cards">
+    <div class="eq"><b>Корпуса и фронты в первую очередь</b><span>Одна стрелка — пять армий. Рисовать пальцем даже удобнее, чем мышью. В обучении для телефона корпуса показываются раньше.</span></div>
+    <div class="eq"><b>Всё делается на паузе</b><span>Приказы, постройки, дипломатия на паузе уже работают. В LAN паузу ставит любой игрок — так и остаётся.</span></div>
+    <div class="eq"><b>Прогноз до приказа</b><span>Путь, срок и шанс боя видны перед подтверждением. ПК получает то же наведением — информации поровну.</span></div>
+    <div class="eq"><b>Выбор без охоты по карте</b><span>«Следующая свободная», «Все на экране», «Свободные», список армий с фильтрами. Не нужно попадать пальцем в значок.</span></div>
+    <div class="eq"><b>«Перейти» в каждом уведомлении</b><span>Камера сама приезжает к месту события. На маленькой карте это экономит больше всего времени.</span></div>
+    <div class="eq"><b>Автопауза по событиям</b><span>В одиночной игре — по галочкам. В LAN — общее правило партии, которое ставит хост.</span></div>
+    <div class="eq"><b>Потолок скорости в LAN</b><span>На ×5 у телефона не хватает времени на приказы. Хост ставит предел, лобби подсказывает, когда в партии есть телефоны.</span></div>
+    <div class="eq"><b>Массовые действия</b><span>«Строить везде» уже есть. Добавить «нанять по шаблону ×N» и «повторить последний найм».</span></div>
+    <div class="eq"><b>Новое — для обоих</b><span>Всё, что помечено «новое» в таблице, появляется и на ПК. Уравнивание за счёт удобства, а не за счёт ограничений ПК.</span></div>
+  </div>
+  <div class="gap">
+    <b>Где телефон всё равно будет немного хуже</b>
+    <ul>
+      <li>На экране видно меньше карты. Помогают мини-карта, «Перейти» и списки.</li>
+      <li>Рамка пальцем менее точна, чем мышью. Помогают «Все на экране» и «Свободные».</li>
+      <li>В мировой войне 1914 года с десятками армий быстрое ручное управление на ПК останется быстрее. Ответ — корпуса и фронты, а в LAN — пауза и потолок скорости.</li>
+    </ul>
+  </div>
+
+  <h2>Техническая часть</h2>
+  <div class="cards">
+    <div class="eq"><b>Ввод</b><span>Обработчики указателя в Game.ts считают пальцы: два — щипок и сдвиг, удержание — сведения, касание — выбор. Сенсорный режим включается сам по первому касанию, в настройках можно включить или выключить вручную (планшет с клавиатурой).</span></div>
+    <div class="eq"><b>Экран</b><span>Полноэкранный режим и закрепление альбомной ориентации (Android Chrome умеет, iPhone — нет, там подсказка «поверните телефон»). Отступы под вырез камеры слева и справа. Масштаб интерфейса подбирается по высоте экрана.</span></div>
+    <div class="eq"><b>Как приложение</b><span>Манифест PWA: «Добавить на главный экран» — без строки браузера, со своей иконкой. Экран не гаснет, пока идёт игра (Wake Lock).</span></div>
+    <div class="eq"><b>Кнопка «Назад»</b><span>Каждое окно и лист — запись в истории браузера. «Назад» закрывает их по одному и не выходит из игры.</span></div>
+    <div class="eq"><b>Сохранение</b><span>Автосохранение при сворачивании (visibilitychange): мобильный браузер может выгрузить вкладку в фоне. Сохранения в localStorage — как сейчас.</span></div>
+    <div class="eq"><b>Скорость и батарея</b><span>Симуляция уже в Web Worker. Ограничить чёткость отрисовки (не выше 2×), рисовать карту реже, когда ничего не движется, режим «экономия батареи» — 30 кадров. Поздняя игра: 9 мс на тик на ноутбуке, на телефоне ждём в 2–4 раза медленнее — проверить на настоящем телефоне до остальной работы.</span></div>
+  </div>
+
+  <h2>Порядок работ</h2>
+  <div class="phases">
+    <div class="ph"><h3>Проверка</h3><span class="size">полдня</span><ul><li>Открыть игру на телефоне через LAN-адрес</li><li>Замерить кадры и тик в поздней игре</li><li>Записать, что ломается в раскладке</li></ul></div>
+    <div class="ph"><h3>Карта и приказы</h3><span class="size">большой</span><ul><li>Щипок, два пальца, удержание</li><li>Приказ в два касания, мини-список</li><li>Строка группы, рамка кнопкой</li><li>Рисование стрелок и фронта пальцем</li><li>«Назад», полноэкранный режим, автосохранение</li></ul></div>
+    <div class="ph"><h3>Панели и окна</h3><span class="size">большой</span><ul><li>Листы справа для армии и провинции</li><li>Окна на весь экран с вкладками</li><li>Ящик уведомлений</li><li>Сделка по шагам, «Доступно сейчас»</li><li>Свои подтверждения вместо confirm()</li></ul></div>
+    <div class="ph"><h3>Уравнители</h3><span class="size">средний</span><ul><li>Следующая свободная армия, фильтры</li><li>Автопауза, потолок скорости в LAN</li><li>QR в лобби, мини-карта</li><li>Массовый найм</li></ul></div>
+    <div class="ph"><h3>Портрет</h3><span class="size">по желанию</span><ul><li>Нижние листы и меню под большим пальцем</li></ul></div>
+  </div>
+  <p class="muted" style="margin-top:12px">Проверка каждого этапа: эмуляция телефона в браузере, затем настоящий телефон в LAN. Симуляцию работы не меняют, поэтому проверки мира (<code>test:world</code>) должны совпадать как раньше.</p>
+
+  <h2>Что нужно решить вам</h2>
+  <ol class="qs">
+    <li><b>Ориентация.</b> Только альбомная (предлагаю для начала) или сразу и портрет?</li>
+    <li><b>Приказ.</b> По умолчанию два касания с подтверждением (предлагаю) или одно касание сразу, как ПКМ?</li>
+    <li><b>Скорость в LAN.</b> Оставить хосту, добавить потолок скорости в лобби (предлагаю) или «по самому медленному игроку»: каждый ставит свою, идёт наименьшая?</li>
+    <li><b>Автопауза по событиям.</b> Нужна? Если да — какие события по умолчанию?</li>
+    <li><b>Где играть одному с телефона.</b> Только через ПК-хост в домашней сети или выложить игру на VDS как отдельный сайт (тогда она работает и без ПК)?</li>
+    <li><b>Планшеты.</b> Давать им раскладку ПК (экран большой) с сенсорным вводом или телефонную?</li>
+  </ol>
+
+  <footer>Копия страницы лежит в проекте: <code>AI/concepts/mobile.html</code>, текст плана — <code>AI/MOBILE.md</code>. В коде игры пока ничего не менялось.</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var CELL = 40, COLS = 20, ROWS = 10;
+  var COUNTRY = {
+    rome: { n: 'Рим', v: '--rome' }, carth: { n: 'Карфаген', v: '--carth' }, mac: { n: 'Македония', v: '--mac' },
+    gaul: { n: 'Галлы', v: '--gaul' }, free: { n: 'Ничья земля', v: '--free' }
+  };
+  var SEEDS = { 1: [['gaul', 2, 2], ['rome', 7, 4], ['carth', 14, 6], ['mac', 17, 2], ['free', 11, 1], ['rome', 5, 7]],
+                2: [['gaul', 1, 1], ['rome', 4, 6], ['carth', 8, 4], ['mac', 7, 14], ['free', 2, 12]] };
+  var NAMES = ['Лаций', 'Этрурия', 'Кампания', 'Апулия', 'Самний', 'Умбрия', 'Пицен', 'Бруттий', 'Лукания', 'Сицилия', 'Нумидия', 'Бизацена', 'Иллирия', 'Эпир', 'Фессалия', 'Ахайя', 'Лигурия', 'Нарбон', 'Аквитания', 'Сардиния', 'Корсика', 'Мавретания'];
+  var TERRAIN = [['Равнина', ''], ['Холмы', 'защита +25%'], ['Лес', 'защита +15%'], ['Горы', 'защита +50%']];
+  var css = getComputedStyle(document.documentElement);
+  function tok(v) { return css.getPropertyValue(v).trim() || '#777'; }
+  function hash(x, y) { var h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+
+  function buildMap(kind, cols, rows) {
+    var seeds = SEEDS[kind], cells = [];
+    for (var y = 0; y < rows; y++) {
+      var row = [];
+      for (var x = 0; x < cols; x++) {
+        var sea;
+        if (kind === 1) sea = Math.hypot(x - 10, y - 11) < 3.8 || Math.hypot(x - 19.6, y - 8.5) < 2.4 || Math.hypot(x + 0.5, y - 9.5) < 2.2;
+        else sea = Math.hypot(x - 9.5, y - 9) < 2.6 || Math.hypot(x + 0.5, y - 17) < 3;
+        var best = null, bd = 1e9;
+        for (var i = 0; i < seeds.length; i++) {
+          var d = Math.hypot(x - seeds[i][1], y - seeds[i][2]) + hash(x + i, y) * 1.4;
+          if (d < bd) { bd = d; best = seeds[i][0]; }
+        }
+        row.push(sea ? null : best);
+      }
+      cells.push(row);
+    }
+    return cells;
+  }
+
+  function draw(canvas, cells, cols, rows) {
+    var w = cols * CELL, h = rows * CELL, k = 2;
+    canvas.width = w * k; canvas.height = h * k;
+    var g = canvas.getContext('2d');
+    g.scale(k, k);
+    g.fillStyle = tok('--sea'); g.fillRect(0, 0, w, h);
+    for (var y = 0; y < rows; y++) for (var x = 0; x < cols; x++) {
+      var o = cells[y][x]; if (!o) continue;
+      g.fillStyle = tok(COUNTRY[o].v);
+      g.globalAlpha = 0.78 + hash(x, y) * 0.22;
+      g.fillRect(x * CELL, y * CELL, CELL, CELL);
+    }
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 1;
+    for (y = 0; y < rows; y++) for (x = 0; x < cols; x++) if (cells[y][x]) g.strokeRect(x * CELL + 0.5, y * CELL + 0.5, CELL - 1, CELL - 1);
+    g.strokeStyle = 'rgba(0,0,0,0.7)'; g.lineWidth = 2.5; g.beginPath();
+    for (y = 0; y < rows; y++) for (x = 0; x < cols; x++) {
+      var a = cells[y][x]; if (!a) continue;
+      if (x + 1 < cols && cells[y][x + 1] && cells[y][x + 1] !== a) { g.moveTo((x + 1) * CELL, y * CELL); g.lineTo((x + 1) * CELL, (y + 1) * CELL); }
+      if (y + 1 < rows && cells[y + 1][x] && cells[y + 1][x] !== a) { g.moveTo(x * CELL, (y + 1) * CELL); g.lineTo((x + 1) * CELL, (y + 1) * CELL); }
+    }
+    g.stroke();
+    g.strokeStyle = 'rgba(140,180,232,0.55)'; g.lineWidth = 3; g.beginPath();
+    g.moveTo(12 * CELL - 10, 0); g.bezierCurveTo(12 * CELL + 20, 90, 11 * CELL - 10, 160, 12 * CELL + 6, 260); g.stroke();
+  }
+
+  var maps = {};
+  document.querySelectorAll('.stage[data-map]').forEach(function (st) {
+    var kind = +st.dataset.map, w = +(st.dataset.w || 800), h = w === 800 ? 370 : 780;
+    var cols = Math.ceil(w / CELL), rows = Math.ceil(h / CELL);
+    if (!maps[kind + ':' + cols]) maps[kind + ':' + cols] = buildMap(kind, cols, rows);
+    draw(st.querySelector('canvas.map'), maps[kind + ':' + cols], cols, rows);
+  });
+
+  function fit(screen) {
+    var st = screen.firstElementChild, w = +(st.dataset.w || 800);
+    st.style.transform = 'scale(' + (screen.clientWidth / w) + ')';
+  }
+  var screens = document.querySelectorAll('.screen');
+  screens.forEach(fit);
+  if (window.ResizeObserver) { var ro = new ResizeObserver(function (es) { es.forEach(function (e) { fit(e.target); }); }); screens.forEach(function (s) { ro.observe(s); }); }
+  else window.addEventListener('resize', function () { screens.forEach(fit); });
+
+  // QR-подобный рисунок (пример, ничего не кодирует)
+  var qr = document.getElementById('qr');
+  if (qr) {
+    for (var qy = 0; qy < 11; qy++) for (var qx = 0; qx < 11; qx++) {
+      var i = document.createElement('i');
+      var inC = (qx < 3 && qy < 3) || (qx > 7 && qy < 3) || (qx < 3 && qy > 7);
+      var dark = inC ? !((qx % 8 === 1 || qx === 9) && (qy % 8 === 1 || qy === 9)) : hash(qx * 3, qy * 7) > 0.5;
+      if (!dark) i.className = 'w';
+      qr.appendChild(i);
+    }
+  }
+
+  // ——— интерактивный макет: приказ в два касания ———
+  var demo = document.getElementById('demo');
+  if (!demo) return;
+  var cells = maps['1:20'];
+  var army, enemy, sel, target, moving, pressT, pressAt, longFired;
+  var $ = function (id) { return document.getElementById(id); };
+  var elA = $('dArmy'), elE = $('dEnemy'), svg = $('demoPath'), chip = $('dChip'), chipText = $('dChipText'), info = $('dInfo'), toast = $('dToast'), hint = $('dHint');
+  var toastTimer;
+
+  function reset() {
+    army = { x: 6, y: 4, n: 12 }; enemy = { x: 11, y: 5, n: 9 };
+    sel = true; target = { x: 11, y: 5 }; moving = false; info.hidden = true; toast.hidden = true;
+    render();
+  }
+  function place(el, c) { el.style.left = (c.x * CELL + CELL / 2) + 'px'; el.style.top = (c.y * CELL + CELL / 2) + 'px'; }
+  function path(a, b) {
+    var out = [], x = a.x, y = a.y, guard = 0;
+    while ((x !== b.x || y !== b.y) && guard++ < 40) {
+      var sx = Math.sign(b.x - x), sy = Math.sign(b.y - y);
+      var opts = [[x + sx, y + sy], [x + sx, y], [x, y + sy]], nx = opts[0];
+      for (var i = 0; i < opts.length; i++) { var o = opts[i]; if ((o[0] !== x || o[1] !== y) && cells[o[1]] && cells[o[1]][o[0]]) { nx = o; break; } }
+      x = nx[0]; y = nx[1]; out.push({ x: x, y: y });
+    }
+    return out;
+  }
+  function provName(c) { return NAMES[(c.x * 7 + c.y * 13) % NAMES.length]; }
+  function render() {
+    place(elA, army); place(elE, enemy);
+    elA.textContent = army.n + 'к'; elE.textContent = enemy.n + 'к';
+    elA.classList.toggle('sel', sel);
+    elE.hidden = enemy.n <= 0;
+    svg.innerHTML = '';
+    chip.hidden = true;
+    if (sel && target && !moving) {
+      var p = path(army, target), pts = [army].concat(p);
+      var d = pts.map(function (c, i) { return (i ? 'L' : 'M') + (c.x * CELL + 20) + ' ' + (c.y * CELL + 20); }).join(' ');
+      var atk = target.x === enemy.x && target.y === enemy.y && enemy.n > 0;
+      var col = atk ? '#ff7b72' : '#ffd34d';
+      svg.innerHTML = '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="4" stroke-dasharray="2 9" stroke-linecap="round"/>' +
+        '<rect x="' + (target.x * CELL + 3) + '" y="' + (target.y * CELL + 3) + '" width="34" height="34" fill="none" stroke="' + col + '" stroke-width="3"/>';
+      var days = p.length * 3;
+      var odds = Math.round(100 * army.n / (army.n + enemy.n * 1.25));
+      chipText.innerHTML = atk ? '<b class="neg">Атаковать</b> · ' + days + ' дн. · шанс ' + odds + '%' : '<b class="acc">Идти</b> · ' + provName(target) + ' · ' + days + ' дн.';
+      chip.hidden = false;
+      var cx = target.x * CELL + 20, cy = target.y * CELL;
+      var w = chip.offsetWidth || 260;
+      chip.style.left = Math.max(6, Math.min(800 - w - 6, cx - w / 2)) + 'px';
+      chip.style.top = (cy > 70 ? cy - 56 : cy + 46) + 'px';
+      hint.textContent = 'Второе касание или ✓ — приказ. Другая провинция — новый путь.';
+    } else if (sel) hint.textContent = 'Коснитесь провинции: покажу путь и срок.';
+    else if (!moving) hint.textContent = 'Коснитесь армии, потом провинции.';
+  }
+  function say(t) { toast.innerHTML = t; toast.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(function () { toast.hidden = true; }, 2600); }
+  function go() {
+    if (!target || moving) return;
+    var atk = target.x === enemy.x && target.y === enemy.y && enemy.n > 0;
+    var p = path(army, target);
+    if (atk) p.pop(); // армия встаёт рядом и бьёт
+    moving = true; render(); hint.textContent = 'Армия идёт…';
+    var i = 0;
+    var t = setInterval(function () {
+      if (i < p.length) { army.x = p[i].x; army.y = p[i].y; i++; place(elA, army); return; }
+      clearInterval(t); moving = false; sel = false; target = null;
+      if (atk) {
+        army.n = Math.max(1, army.n - 3); enemy.n = Math.max(0, enemy.n - 4);
+        if (enemy.n > 0 && enemy.x + 1 < COLS && cells[enemy.y][enemy.x + 1]) enemy.x += 1;
+        say('<b class="pos">Победа у ' + provName(army) + '</b>: противник отступил');
+      } else say('1-я армия пришла: ' + provName(army));
+      render();
+    }, 230);
+  }
+  function cellAt(e) {
+    var r = demo.getBoundingClientRect(), s = r.width / 800;
+    var x = Math.floor((e.clientX - r.left) / s / CELL), y = Math.floor((e.clientY - r.top) / s / CELL);
+    return { x: Math.max(0, Math.min(COLS - 1, x)), y: Math.max(0, Math.min(ROWS - 1, y)), px: (e.clientX - r.left) / s, py: (e.clientY - r.top) / s };
+  }
+  function showInfo(c) {
+    var o = cells[c.y][c.x];
+    var tr = TERRAIN[Math.floor(hash(c.x, c.y * 3) * 4)];
+    if (!o) { info.innerHTML = '<b>Море</b><span class="sm dim">Сюда ходят флоты</span>'; }
+    else info.innerHTML = '<div class="row"><b class="grow">' + provName(c) + '</b><span class="dim sm">' + COUNTRY[o].n + '</span></div>' +
+      '<span class="sm">Жители ' + (1200 + Math.round(hash(c.y, c.x) * 50) * 80).toLocaleString('ru-RU') + ' · доход +' + (2 + Math.round(hash(c.x * 5, c.y) * 6)) + '</span>' +
+      '<span class="sm">' + tr[0] + (tr[1] ? ': ' + tr[1] : '') + '</span>' +
+      (sel ? '<span class="sm acc">Удержание при выбранной армии — приказ сразу</span>' : '');
+    info.hidden = false;
+    var x = c.x * CELL + 48, y = c.y * CELL - 10;
+    info.style.left = (x + 236 > 800 ? c.x * CELL - 244 : x) + 'px';
+    info.style.top = Math.max(50, Math.min(370 - 120, y)) + 'px';
+  }
+  demo.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('#dChip')) return;
+    var c = cellAt(e); pressAt = c; longFired = false;
+    clearTimeout(pressT);
+    pressT = setTimeout(function () {
+      longFired = true;
+      if (sel && cells[c.y][c.x] && !(c.x === army.x && c.y === army.y) && !moving) { target = { x: c.x, y: c.y }; info.hidden = true; go(); }
+      else showInfo(c);
+    }, 420);
+  });
+  demo.addEventListener('pointermove', function (e) {
+    if (!pressAt) return; var c = cellAt(e);
+    if (Math.hypot(c.px - pressAt.px, c.py - pressAt.py) > 10) clearTimeout(pressT);
+  });
+  demo.addEventListener('pointerup', function (e) {
+    clearTimeout(pressT);
+    if (e.target.closest('#dChip') || !pressAt) { pressAt = null; return; }
+    pressAt = null;
+    if (longFired || moving) return;
+    info.hidden = true;
+    var c = cellAt(e);
+    var nearArmy = Math.hypot(c.px - (army.x * CELL + 20), c.py - (army.y * CELL + 20)) < 28;
+    if (nearArmy) { sel = !sel; target = null; render(); return; }
+    if (!sel) { showInfo(c); return; }
+    if (!cells[c.y][c.x]) { say('Армия не ходит по морю — нужен флот'); return; }
+    if (target && target.x === c.x && target.y === c.y) { go(); return; }
+    target = { x: c.x, y: c.y }; render();
+  });
+  demo.addEventListener('pointercancel', function () { clearTimeout(pressT); pressAt = null; });
+  demo.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  $('dOk').addEventListener('click', function (e) { e.stopPropagation(); go(); });
+  $('dNo').addEventListener('click', function (e) { e.stopPropagation(); sel = false; target = null; render(); });
+  $('dReset').addEventListener('click', reset);
+  reset();
+})();
+</script>
