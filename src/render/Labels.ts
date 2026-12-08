@@ -85,7 +85,7 @@ export class Labels {
   }
 
   render(cam: Camera) {
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2); // телефоны с плотностью 3 — рисуем в 2×: почти не видно, а батарея и кадры заметно лучше
     const w = Math.round(cam.screenW * dpr), h = Math.round(cam.screenH * dpr);
     if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; }
     const ctx = this.ctx;

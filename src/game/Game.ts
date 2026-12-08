@@ -103,6 +103,8 @@ export interface UIState {
   multiAdd: boolean;
   /** следующее протягивание пальцем рисует рамку (замена Shift+перетаскивание) */
   boxMode: boolean;
+  /** мини-карта открыта (телефон) */
+  minimap: boolean;
 }
 
 export type TouchPref = 'auto' | 'on' | 'off';
@@ -128,7 +130,7 @@ export class Game {
     sidebar: loadSidebar(), settleMode: false, deal: null, dealPreview: null, dealPick: false,
     scenarioId: DEFAULT_SCENARIO, scenarioLoading: false, collapsed: loadCollapsed(),
     touchPref: loadPref('wow.touch', 'auto') as TouchPref, touch: loadPref('wow.touch', 'auto') === 'on', oneTap: loadPref('wow.oneTap', '0') === '1',
-    aim: null, multiAdd: false, boxMode: false,
+    aim: null, multiAdd: false, boxMode: false, minimap: false,
   });
 
   /** Свернуть/развернуть панель (только интерфейс, в симуляцию не уходит) */
@@ -201,11 +203,13 @@ export class Game {
       }
     } catch { /* нет хранилища */ }
     this.renderer.selected = focus;
-    const frame = () => {
-      // пока армии идут — перерисовываем каждый кадр, чтобы движение было плавным
+    let lastDraw = 0;
+    const frame = (t: number) => {
+      // пока армии идут — перерисовываем каждый кадр, чтобы движение было плавным;
+      // на телефоне (сенсорный режим) — не чаще 30 раз в секунду, ради батареи; жесты камеры — без ограничения
       const snap = this.store.get().snapshot;
-      if (snap && !snap.paused && snap.armies.some((a) => a.path.length)) this.dirty = true;
-      if (this.dirty) this.draw();
+      const moving = !!snap && !snap.paused && snap.armies.some((a) => a.path.length);
+      if (this.dirty || (moving && (!this.store.get().touch || t - lastDraw >= 32))) { lastDraw = t; this.draw(); }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -1403,6 +1407,28 @@ export class Game {
     if (s.snapshot?.armies.some((x) => x.province === target && this.atWar(me, x.owner))) return { verb: 'Атаковать', tone: 'attack' };
     return { verb: 'Идти', tone: 'go' };
   }
+  /** Мини-карта (телефон): провинции суши — точками цвета хозяина, рамка — то, что сейчас на экране */
+  drawMinimap(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    const map = this.data.map, kx = w / map.width, ky = h / map.height;
+    ctx.fillStyle = '#13263a'; ctx.fillRect(0, 0, w, h);
+    const r = Math.max(1.5, Math.sqrt((w * h) / Math.max(1, map.landCount)) * 0.75);
+    for (const p of map.provinces) {
+      if (p.sea) continue;
+      const o = this.controller(p.id) ?? this.owners.get(p.id);
+      ctx.fillStyle = o ? this.countryColors.get(o) ?? '#777' : '#4b4636';
+      ctx.fillRect(p.x * kx - r / 2, p.y * ky - r / 2, r, r);
+    }
+    const [x0, y0] = this.camera.screenToMap(0, 0), [x1, y1] = this.camera.screenToMap(this.camera.screenW, this.camera.screenH);
+    ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 2;
+    const W = map.width;
+    const bx = ((x0 % W) + W) % W;
+    ctx.strokeRect(bx * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky);
+    if (bx + (x1 - x0) > W) ctx.strokeRect((bx - W) * kx, y0 * ky, (x1 - x0) * kx, (y1 - y0) * ky); // карта замкнута по долготе
+  }
+  /** Перенести камеру в точку мини-карты (доли ширины и высоты) */
+  centerMinimap(fx: number, fy: number) { this.camera.centerOn(fx * this.data.map.width, fy * this.data.map.height); this.dirty = true; }
+  mapAspect() { return this.data.map.width / this.data.map.height; }
+
   toggleMultiAdd() { const s = this.store.get(); this.store.set({ multiAdd: !s.multiAdd, boxMode: false }); }
   toggleBoxMode() { const s = this.store.get(); this.store.set({ boxMode: !s.boxMode, multiAdd: false }); }
   /** Свои армии, чьи плашки сейчас на экране (свободные — только те, что стоят без дела и не в бою) */

@@ -589,3 +589,16 @@ html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: 
 .sb-idle { display: block; width: 100%; text-align: left; padding: 5px 10px; background: transparent; border: none; border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: var(--accent); font-size: 12px; cursor: pointer; }
 .sb-idle:hover { background: rgba(255, 255, 255, 0.05); }
 #ui.touch .sb-idle { padding: 10px; font-size: 14px; }
+/* наука: «Доступно сейчас» — список вместо дерева */
+.tech-sep { width: 1px; align-self: stretch; background: rgba(255, 255, 255, 0.14); margin: 0 4px; }
+.tech-list { overflow-y: auto; flex: 1; min-height: 0; background: #0b0f14; padding: 6px 10px; display: flex; flex-direction: column; gap: 4px; }
+.tech-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.08); }
+.tech-row .tn-icon { flex: none; }
+.tech-row-cost { white-space: nowrap; }
+/* телефон: сделка по шагам — видна одна колонка */
+.deal-grid.step { grid-template-columns: 1fr; }
+.deal-grid.step-0 > :not(:nth-child(1)), .deal-grid.step-1 > :not(:nth-child(2)), .deal-grid.step-2 > :not(:nth-child(3)) { display: none; }
+.deal-steps { flex-wrap: wrap; }
+/* мини-карта (телефон): над инструментами выбора слева */
+.minimap { position: absolute; left: 8px; bottom: 262px; z-index: 5; padding: 3px; line-height: 0; }
+.minimap canvas { display: block; touch-action: none; cursor: pointer; }

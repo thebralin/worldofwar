@@ -1,6 +1,6 @@
 // Окно «Наука» — дерево технологий в духе Civilization: эпохи слева направо, ветки — горизонтальные полосы,
 // у каждой технологии иконка, связи «требуется» — линии-уголки. Стиль D: квадратные узлы, без свечений.
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Game } from '../game/Game';
 import { BRANCHES, BRANCH_RU, ERA_REQUIRED, ERA_ROMAN, MAX_ERA, TECHS, TECH_BY_ID, techCost, type Branch, type TechDef } from '../data/tech';
 import { ERA_NAMES } from '../data/config';
@@ -100,6 +100,9 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
   const me = game.store.get().player!;
   const c = snap.countries[me];
   const scroller = useRef<HTMLDivElement>(null);
+  // «Доступно сейчас» — короткий список вместо поиска по дереву; на телефоне открывается первым (AI/MOBILE.md)
+  const [view, setView] = useState<'tree' | 'list'>(game.store.get().touch ? 'list' : 'tree');
+  const avail = TECHS.filter((t) => techState(c, t) === 'available').sort((a, b) => techCost(a, c.provinces) - techCost(b, c.provinces));
   const cur = c.research ? TECH_BY_ID.get(c.research) : null;
   const curCost = cur ? techCost(cur, c.provinces) : 0;
   const doneThisEra = c.techs.filter((id) => TECH_BY_ID.get(id)?.era === c.era).length;
@@ -109,7 +112,7 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
     if (el && er) el.scrollLeft = Math.max(0, er.x - LABEL_W - 20);
   };
   // при открытии — к текущей эпохе
-  useEffect(() => { scrollToEra(c.era); }, []);
+  useEffect(() => { if (view === 'tree') scrollToEra(c.era); }, [view]);
   const years = cur && c.income.science > 0 ? Math.max(0, (curCost - c.science) / c.income.science) : null;
   return (
     <div class="modal-bg" onClick={() => game.openModal(null)}>
@@ -134,13 +137,36 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
             </div>
           ) : <div class="tech-cur idle"><Icon name="flask" color="#b99cf0" size={20} /><span>Выберите исследование — нажмите на доступную технологию.</span></div>}
           <div class="tech-eras">
-            {LAYOUT.eras.map((er) => (
+            <button class={'mini' + (view === 'list' ? ' on' : '')} onClick={() => setView('list')}>Доступно сейчас · {avail.length}</button>
+            <button class={'mini' + (view === 'tree' ? ' on' : '')} onClick={() => setView('tree')}>Дерево</button>
+            <span class="tech-sep" />
+            {view === 'tree' && LAYOUT.eras.map((er) => (
               <button class={'mini' + (er.era === c.era ? ' on' : '') + (er.era > c.era ? ' future' : '')} onClick={() => scrollToEra(er.era)}>{ERA_ROMAN[er.era]} · {ERA_NAMES[er.era]}</button>
             ))}
             <span class="k small ml-auto">{need && c.era < MAX_ERA ? `До эпохи «${ERA_NAMES[c.era + 1]}»: ${doneThisEra} из ${need}` : 'Последняя эпоха'}</span>
           </div>
         </div>
-        <div class="tech-scroll" ref={scroller}>
+        {view === 'list' && (
+          <div class="tech-list">
+            {avail.length === 0 && <div class="k small">Сейчас изучать нечего: всё доступное изучено или идёт. Следующие технологии откроются с новой эпохой.</div>}
+            {avail.map((t) => {
+              const cost = techCost(t, c.provinces), color = BRANCH_COLOR[t.branch];
+              const yrs = c.income.science > 0 ? Math.max(0, (cost - c.science) / c.income.science) : null;
+              return (
+                <div class="tech-row">
+                  <span class="tn-icon" style={{ borderColor: color }}><Icon name={TECH_ICON[t.id] ?? BRANCH_ICON[t.branch]} color={color} size={20} /></span>
+                  <div class="grow">
+                    <div class="row gap"><b>{t.name}</b><span class="small" style={{ color }}>{BRANCH_RU[t.branch]}</span></div>
+                    <div class="k small">{t.desc}</div>
+                  </div>
+                  <span class="k small tech-row-cost">{fmt(cost)} науки{yrs !== null ? ` · ≈ ${game.ticksToText(Math.ceil(yrs * 48))}` : ''}</span>
+                  <button class="mini accent-btn" onClick={() => game.research(t.id)}>Изучать</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div class="tech-scroll" ref={scroller} style={view === 'list' ? { display: 'none' } : undefined}>
           <div class="tech-canvas" style={{ width: `${LAYOUT.width}px`, height: `${LAYOUT.height}px` }}>
             {/* фон эпох и заголовки */}
             {LAYOUT.eras.map((er) => {

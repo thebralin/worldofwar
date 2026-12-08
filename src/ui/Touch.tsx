@@ -2,6 +2,7 @@
 // полоска подтверждения приказа, инструменты выбора, настройки, подсказки кнопок удержанием.
 import type { Game, TouchPref } from '../game/Game';
 import type { Snapshot } from '../data/types';
+import { useEffect, useRef } from 'preact/hooks';
 import { Icon } from './Icons';
 
 /** Цель приказа, показанная касанием: что будет, прогноз боя, «✓» / «✕». Второе касание той же провинции — тоже приказ */
@@ -42,6 +43,37 @@ export function TouchTools({ game }: { game: Game }) {
       <button title="Выделить все свои армии на экране" onClick={() => game.selectOnScreen(false)}>Все на экране</button>
       <button title="Выделить свои армии на экране, которые стоят без дела" onClick={() => game.selectOnScreen(true)}>Свободные</button>
       <button title="По очереди выбирает армии без дела (не в корпусе) и показывает их" onClick={() => game.nextIdle()}>Следующая ›</button>
+      <button class={s.minimap ? 'on' : ''} title="Мини-карта мира: касание переносит туда камеру" onClick={() => game.store.set({ minimap: !s.minimap })}>Обзор</button>
+    </div>
+  );
+}
+
+/** Мини-карта: весь мир точками провинций, рамка — экран; касание или протяжка — перенести камеру */
+export function Minimap({ game }: { game: Game }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const W = 260, H = Math.round(W / game.mapAspect());
+  useEffect(() => {
+    const draw = () => {
+      const c = ref.current; if (!c) return;
+      const k = Math.min(window.devicePixelRatio || 1, 2);
+      if (c.width !== W * k) { c.width = W * k; c.height = H * k; }
+      const ctx = c.getContext('2d')!;
+      ctx.setTransform(k, 0, 0, k, 0, 0);
+      game.drawMinimap(ctx, W, H);
+    };
+    draw();
+    const t = window.setInterval(draw, 250);
+    return () => clearInterval(t);
+  }, []);
+  const go = (e: PointerEvent) => {
+    const r = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
+    game.centerMinimap((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+  };
+  return (
+    <div class="p minimap">
+      <canvas ref={ref} style={{ width: `${W}px`, height: `${H}px` }}
+        onPointerDown={(e) => { go(e); try { (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId); } catch { /* уже отпущен */ } }}
+        onPointerMove={(e) => { if (e.buttons) go(e); }} />
     </div>
   );
 }

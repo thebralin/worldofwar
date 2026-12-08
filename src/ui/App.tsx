@@ -28,7 +28,7 @@ import { deleteSave, downloadSave, listSaves, readSaveFile, saveTitle } from '..
 import { SCENARIOS } from '../data/scenarios';
 import type { SaveGame } from '../data/types';
 import { useState } from 'preact/hooks';
-import { AimBar, ControlsBlock, TouchTools } from './Touch';
+import { AimBar, ControlsBlock, Minimap, TouchTools } from './Touch';
 import { sound, type SoundSettings } from '../audio/Sound';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('ru-RU');
@@ -87,6 +87,7 @@ export function App({ game }: { game: Game }) {
       </div>}
       {play && <BottomMenu game={game} mapMode={s.mapMode} />}
       {play && s.touch && !s.modal && <TouchTools game={game} />}
+      {play && s.touch && s.minimap && !s.modal && <Minimap game={game} />}
       {play && snap && s.aim && <AimBar game={game} snap={snap} />}
       {s.hover > 0 && <HoverTip game={game} id={s.hover} />}
       {play && <Toasts game={game} toasts={s.toasts} />}
@@ -240,6 +241,9 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
   const upkeep = UNIT_CLASSES.reduce((t, c) => t + (army.men[c] / 1000) * genStats(c, army.gen[c]).upkeep, 0);
   const myC = player ? snap.countries[player] : undefined;
   const upCost = mine && myC ? calcUpgradeCost(army, upgradeTargets(myC.gens, myC.resources)) : null;
+  // телефон: опасное «Расформировать» спрятано за «Ещё…», чтобы не нажать пальцем случайно (AI/MOBILE.md)
+  const [more, setMore] = useState(false);
+  const hideRare = s.touch && !more;
   return (
     <div class={'p side' + collapsedClass(game, 'army')}>
       <div class="bar">
@@ -269,8 +273,10 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
               <button class="mini" title="Объединить все свои армии в этой провинции" onClick={() => game.merge(army.province)}>Объединить здесь</button>}
             {upCost && <button class="mini accent-btn" title={`Перевооружить до нового поколения: ${upCost.gold} золота, ${upCost.production} производства. Только на своей земле. Ветераны теряют 40% опыта.`}
               onClick={() => game.upgrade(army.id)}>Перевооружить ({upCost.gold}з)</button>}
-            <button class="mini red ml-auto" title="Распустить армию: половина людей вернётся в людские ресурсы, содержание перестанет списываться"
-              onClick={() => { if (confirm(`Расформировать «${army.name}»?`)) game.disband(army.id); }}>Расформировать</button>
+            {hideRare
+              ? <button class="mini ml-auto" title="Редкие действия: расформировать армию" onClick={() => setMore(true)}>Ещё…</button>
+              : <button class="mini red ml-auto" title="Распустить армию: половина людей вернётся в людские ресурсы, содержание перестанет списываться"
+                onClick={() => { if (confirm(`Расформировать «${army.name}»?`)) game.disband(army.id); }}>Расформировать</button>}
           </div>
         )}
         <div class="stats small">

@@ -65,6 +65,8 @@ function Side({ game, snap, deal, side }: { game: Game; snap: Snapshot; deal: De
 
 export function DealWindow({ game, snap }: { game: Game; snap: Snapshot }) {
   const s = useStore(game.store);
+  // телефон: три колонки не помещаются — шаги «Мы даём → Договоры → Они дают», оценка видна на каждом шаге
+  const [step, setStep] = useState(0);
   const deal = s.deal;
   if (!deal) return null;
   const pv = s.dealPreview;
@@ -81,7 +83,13 @@ export function DealWindow({ game, snap }: { game: Game; snap: Snapshot }) {
           <button class="x" aria-label="Закрыть" onClick={() => game.openModal(null)}><Icon name="close" size={14} /></button>
         </div>
         <div class="body">
-          <div class="deal-grid">
+          {s.touch && (
+            <div class="row gap deal-steps">
+              {['1 · Мы даём', '2 · Договоры', `3 · ${game.shortName(deal.to)} дают`].map((t, i) => <button class={'mini' + (step === i ? ' on' : '')} onClick={() => setStep(i)}>{t}</button>)}
+              {step < 2 && <button class="mini ml-auto" onClick={() => setStep(step + 1)}>Далее ›</button>}
+            </div>
+          )}
+          <div class={'deal-grid' + (s.touch ? ` step step-${step}` : '')}>
             <Side game={game} snap={snap} deal={deal} side="give" />
             <div class="deal-mid">
               <div class="k small">Договоры (для обеих сторон)</div>
@@ -91,7 +99,7 @@ export function DealWindow({ game, snap }: { game: Game; snap: Snapshot }) {
                   <span>{TREATY_RU[t]}{has(t) ? ' — уже есть' : ''}</span>
                 </label>
               ))}
-              <button class="mini" title="Клик по нашей провинции — отдать, по их — попросить" onClick={() => game.startDealPick()}>Провинции на карте…</button>
+              <button class="mini" title={s.touch ? 'Касание нашей провинции — отдать, их — попросить' : 'Клик по нашей провинции — отдать, по их — попросить'} onClick={() => game.startDealPick()}>Провинции на карте…</button>
             </div>
             <Side game={game} snap={snap} deal={deal} side="take" />
           </div>
