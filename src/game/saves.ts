@@ -11,9 +11,9 @@ export function listSaves(): SaveSlot[] {
   try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as SaveSlot[]; } catch { return []; }
 }
 
-/** Сохранить в браузер. Возвращает false, если место закончилось. */
-export function putSave(save: SaveGame): boolean {
-  const list = listSaves();
+/** Сохранить в браузер. Возвращает false, если место закончилось. replace — заменить прежнее сохранение с тем же именем (автосохранение) */
+export function putSave(save: SaveGame, replace = false): boolean {
+  const list = replace ? listSaves().filter((x) => x.save.name !== save.name) : listSaves();
   list.unshift({ id: `${Date.now()}`, save });
   while (list.length > MAX) list.pop();
   for (;;) {

@@ -59,6 +59,7 @@ export function ControlsBlock({ game }: { game: Game }) {
       <div class="k small">«Авто» — сенсорное по первому касанию экрана, обычное — по движению мыши.</div>
       {s.touch && (
         <>
+          <button class="mini" onClick={() => game.enterFullscreen()}>На весь экран</button>
           <div class="k small">Приказ касанием</div>
           <div class="row gap wrap">
             <button class={'mini' + (!s.oneTap ? ' on' : '')} onClick={() => game.setOneTap(false)}>Два касания</button>

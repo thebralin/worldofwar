@@ -106,6 +106,8 @@ export interface UIState {
 }
 
 export type TouchPref = 'auto' | 'on' | 'off';
+/** имя автосохранения при сворачивании (телефон): хранится одно, заменяется */
+export const AUTO_HIDDEN = 'Автосохранение (свёрнуто)';
 /** Цель приказа на телефоне: первое касание показывает, второе (или «✓») отдаёт приказ */
 export interface Aim { target: number; forecast: Forecast | null; requestId: number }
 
@@ -187,6 +189,7 @@ export class Game {
 
     this.bindInput();
     applyTouchClass(this.store.get().touch);
+    this.bindMobile();
     window.addEventListener('resize', () => { this.resize(); applyScale(this.store.get().uiScale); this.dirty = true; });
     this.store.set({ phase: 'menu', selected: focus });
     // автоматический вход в лобби после «Новой игры» у хоста
@@ -1199,6 +1202,7 @@ export class Game {
   private onSaved(save: SaveGame) {
     const s = this.store.get();
     if (s.mode === 'single' && s.player) save.players = { '': s.player };
+    if (save.name === AUTO_HIDDEN) { putSave(save, true); this.store.set({ lastSave: save }); return; } // молча, без сообщения
     const ok = putSave(save);
     this.store.set({ lastSave: save });
     this.toast(ok ? `Игра сохранена: ${save.name}` : 'Не хватает места в браузере — скачайте сохранение файлом', ok ? 'good' : 'bad');
@@ -1271,6 +1275,56 @@ export class Game {
     else if (s.modal) this.store.set({ modal: null });
     else if (s.aim) { this.store.set({ aim: null }); this.dirty = true; }
     else if (s.pending) this.cancelAttack(); else this.select(0);
+  }
+
+  // ——— телефон как приложение: «Назад», весь экран, автосохранение при сворачивании, экран не гаснет ———
+  private fsTried = false;
+  private wakeLock: { release(): Promise<void> } | null = null;
+  private lastAutoHidden = 0;
+  /** На весь экран и в альбомную ориентацию (Android; на iPhone полноэкранного режима у страниц нет) */
+  enterFullscreen() {
+    const el = document.documentElement as HTMLElement & { requestFullscreen?: (o?: object) => Promise<void> };
+    if (document.fullscreenElement || !el.requestFullscreen) return;
+    el.requestFullscreen({ navigationUI: 'hide' })
+      .then(() => (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape'))
+      .catch(() => { /* не разрешено — играем в окне */ });
+  }
+  private bindMobile() {
+    // «Назад» (кнопка Android, жест): закрывает окно, цель, режим, выбор — по одному, как Esc. Только в сенсорном режиме.
+    let entry = false;
+    const layered = () => {
+      const s = this.store.get();
+      return s.phase === 'play' && !!(s.modal || s.aim || s.orderMode || s.settleMode || s.dealPick || s.selected || s.selectedArmy || s.selectedFleet || s.multi.length || s.hover || s.boxMode || s.multiAdd);
+    };
+    this.store.subscribe(() => {
+      if (!entry && this.store.get().touch && layered()) { history.pushState({ wow: 1 }, ''); entry = true; }
+    });
+    window.addEventListener('popstate', () => {
+      entry = false;
+      if (!this.store.get().touch || this.store.get().phase !== 'play') return;
+      if (layered()) { this.cancel(); if (layered()) { history.pushState({ wow: 1 }, ''); entry = true; } }
+    });
+    document.addEventListener('visibilitychange', () => {
+      const s = this.store.get();
+      if (document.visibilityState === 'hidden') {
+        // мобильный браузер может выгрузить свёрнутую вкладку — одиночную игру сохраняем (не чаще раза в минуту)
+        if (s.touch && s.mode === 'single' && s.phase === 'play' && performance.now() - this.lastAutoHidden > 60_000) {
+          this.lastAutoHidden = performance.now();
+          this.saveGame(AUTO_HIDDEN);
+        }
+        this.wakeLock?.release().catch(() => {}); this.wakeLock = null;
+      } else this.keepAwake();
+    });
+    this.store.subscribe(() => { if (this.store.get().phase === 'play' && this.store.get().touch && !this.wakeLock) this.keepAwake(); });
+  }
+  private wakeAsked = false;
+  /** Экран не гаснет, пока идёт игра в сенсорном режиме */
+  private keepAwake() {
+    const s = this.store.get();
+    const wl = (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock;
+    if (!wl || !s.touch || s.phase !== 'play' || this.wakeLock || this.wakeAsked || document.visibilityState !== 'visible') return;
+    this.wakeAsked = true;
+    wl.request('screen').then((l) => { this.wakeLock = l; }).catch(() => {}).finally(() => { this.wakeAsked = false; });
   }
 
   // ——— сенсорный режим (телефоны, решение 2026-12-08, AI/MOBILE.md) ———
@@ -1729,6 +1783,8 @@ export class Game {
       return false;
     };
     c.addEventListener('pointerup', (e) => {
+      // первое касание карты в игре — на весь экран (жест пользователя нужен браузеру)
+      if (e.pointerType === 'touch' && !this.fsTried && this.store.get().phase === 'play') { this.fsTried = true; this.enterFullscreen(); }
       if (lift(e)) { if (!pts.size) gestureLock = false; return; }
       if (down && down.touch && this.store.get().orderMode?.kind === 'arrow' && down.moved) { down = null; return; }
       if (down && down.button === 0 && this.store.get().orderMode?.kind === 'drawFront') {
