@@ -46,6 +46,31 @@ function dist(sim: Simulation, a: number, b: number): number {
   return Math.hypot(dx, p.y - q.y);
 }
 
+/**
+ * Достижимость по суше для страны — те же правила, что у поиска пути армии без учёта вражеских армий
+ * (`orderMove` → `findPath`): заливка проходимых провинций от места армии, своя на каждый вызов приказа.
+ * Недостижимая цель заставляет поиск пути обойти до 6000 провинций; зачистка корпуса повторяла это сотни раз
+ * за тик (обкатка: 1914, год 112 — тики по 300–700 мс). Отсеиваются только заведомо неудачные приказы,
+ * ход игры не меняется.
+ */
+function reach(sim: Simulation, owner: string): (from: number, to: number) => boolean {
+  const enter = new Map<number, boolean>();
+  const can = (p: number) => { let v = enter.get(p); if (v === undefined) { v = sim.canEnter(owner, p); enter.set(p, v); } return v; };
+  const floods = new Map<number, Set<number>>();
+  return (from, to) => {
+    if (from === to) return true;
+    if (!can(to)) return false;
+    let seen = floods.get(from);
+    if (!seen) {
+      seen = new Set([from]);
+      const stack = [from];
+      while (stack.length) for (const n of links(sim, stack.pop()!)) if (!seen.has(n) && can(n)) { seen.add(n); stack.push(n); }
+      floods.set(from, seen);
+    }
+    return seen.has(to);
+  };
+}
+
 const links = (sim: Simulation, pid: number) => { const p = sim.prov(pid); return (p.straits ? p.neighbors.concat(p.straits) : p.neighbors).filter((n) => n <= sim.map.landCount); };
 /** Соседи только по суше, без проливов: линия фронта и наступление фронтом (решение 2026-11-20 — через пролив только ручным приказом) */
 const landLinks = (sim: Simulation, pid: number) => sim.prov(pid).neighbors.filter((n) => n <= sim.map.landCount);
@@ -53,6 +78,9 @@ const landLinks = (sim: Simulation, pid: number) => sim.prov(pid).neighbors.filt
 /** Свободна ли армия для приказов корпуса: не в бою, стоит, не идёт на соединение, нет свежего ручного приказа */
 const free = (sim: Simulation, a: Army) => !a.inBattle && !a.path.length && !a.joinTo && !((a.manualUntil ?? 0) > sim.tick);
 
+/** Запомнить значения функции провинции на время одного приказа: «угроза» точки линии считалась заново при
+ *  каждом сравнении сортировки и каждый раз перебирала все армии мира (обкатка: поздние тики по 100+ мс) */
+const memo = (f: (p: number) => number) => { const m = new Map<number, number>(); return (p: number) => { let v = m.get(p); if (v === undefined) { v = f(p); m.set(p, v); } return v; }; };
 const hostileArmies = (sim: Simulation, country: string, pid: number) => sim.armiesAt(pid).filter((o) => sim.atWar(o.owner, country));
 
 /** Своих армий страны: проверка, что все id — её армии на суше */
@@ -390,7 +418,7 @@ function siegeOrder(sim: Simulation, k: Corps, armies: Army[], city: number) {
  * если всё занято — стоят, где стоят (внутри), или идут к запасной точке.
  */
 function station(sim: Simulation, k: Corps, armies: Army[], points: number[], holdable: Set<number>, fallback: number) {
-  const taken = new Set<number>();
+  const taken = new Set<number>(), r = reach(sim, k.owner);
   for (const a of armies) if (a.path.length) taken.add(a.path[a.path.length - 1]);
   const stay = new Set<number>();
   for (const a of armies) if (!a.path.length && holdable.has(a.province) && !taken.has(a.province)) { taken.add(a.province); stay.add(a.id); }
@@ -404,13 +432,14 @@ function station(sim: Simulation, k: Corps, armies: Army[], points: number[], ho
     let t = nearest(a.province, points) || nearest(a.province, [...holdable].sort((x, y) => x - y));
     if (!t) { if (holdable.has(a.province)) continue; t = fallback; }
     if (t === a.province) continue;
-    if (sim.orderMove(k.owner, a.id, t)) taken.add(t);
+    if (r(a.province, t) && sim.orderMove(k.owner, a.id, t)) taken.add(t);
   }
 }
 
 /** Ударить по вражеским армиям в зоне, если наших сил хватает; вернуть true, если кого-то послали */
 function strike(sim: Simulation, k: Corps, armies: Army[], zone: number[], ratio: number): boolean {
   let sent = false;
+  const r = reach(sim, k.owner);
   const targets = zone.map((p) => ({ p, foes: hostileArmies(sim, k.owner, p) })).filter((x) => x.foes.length)
     .sort((x, y) => strength(x.foes) - strength(y.foes) || x.p - y.p);
   // армия, которая сама осаждает провинцию, где стоит, осаду не бросает (обкатка, раунд 8: перехват уводил её
@@ -424,7 +453,7 @@ function strike(sim: Simulation, k: Corps, armies: Army[], zone: number[], ratio
     let s = 0;
     for (const a of avail) { if (s >= need) break; group.push(a); s += strength([a]); }
     if (s < need) continue; // не хватает — не лезем
-    for (const a of group) { if (sim.orderMove(k.owner, a.id, t.p)) sent = true; avail.splice(avail.indexOf(a), 1); }
+    for (const a of group) { if (r(a.province, t.p) && sim.orderMove(k.owner, a.id, t.p)) sent = true; avail.splice(avail.indexOf(a), 1); }
   }
   return sent;
 }
@@ -469,7 +498,7 @@ export function frontLine(sim: Simulation, owner: string, enemy: string): number
  * all — земля врага кончилась: охотимся за всеми его армиями в радиусе. Возвращает отправленные армии.
  */
 function mopUp(sim: Simulation, k: Corps, armies: Army[], enemy: string, all: boolean): Set<number> {
-  const sent = new Set<number>();
+  const sent = new Set<number>(), r = reach(sim, k.owner);
   const side = sideOf(sim, k.owner);
   const near = (p: number) => armies.some((a) => dist(sim, a.province, p) <= CORPS.huntRange);
   const avail = armies.filter((a) => free(sim, a) && fit(a) && sim.sieges.get(a.province)?.country !== k.owner);
@@ -488,7 +517,7 @@ function mopUp(sim: Simulation, k: Corps, armies: Army[], enemy: string, all: bo
     let s = 0;
     for (const a of avail) { if (s >= need) break; group.push(a); s += strength([a]); }
     if (s < need) continue;
-    for (const a of group) { if (sim.orderMove(k.owner, a.id, p)) sent.add(a.id); avail.splice(avail.indexOf(a), 1); }
+    for (const a of group) { if (r(a.province, p) && sim.orderMove(k.owner, a.id, p)) sent.add(a.id); avail.splice(avail.indexOf(a), 1); }
   }
   // 2) наша (и союзная) земля, занятая врагом, без его армий — освободить ближайшей армией
   for (const [p, ctl] of [...sim.controllers].sort((x, y) => x[0] - y[0])) {
@@ -497,7 +526,7 @@ function mopUp(sim: Simulation, k: Corps, armies: Army[], enemy: string, all: bo
     if (armies.some((a) => a.province === p || a.path[a.path.length - 1] === p)) continue;
     avail.sort((x, y) => dist(sim, x.province, p) - dist(sim, y.province, p) || x.id - y.id);
     const a = avail[0];
-    if (sim.orderMove(k.owner, a.id, p)) { sent.add(a.id); avail.splice(0, 1); }
+    if (r(a.province, p) && sim.orderMove(k.owner, a.id, p)) { sent.add(a.id); avail.splice(0, 1); }
   }
   return sent;
 }
@@ -644,7 +673,7 @@ function frontOrder(sim: Simulation, k: Corps, armies: Army[], enemy: string, ad
     if (k.arrows?.length) {
       const rest = armies.filter((a) => !busy.has(a.id));
       strike(sim, k, rest, [...line].sort((a, b) => a - b), CORPS.attackRatio);
-      const threat = (p: number) => landLinks(sim, p).reduce((s, n) => s + (enemyLand(n) ? strength(hostileArmies(sim, k.owner, n)) + 1 : 0), 0) + (sim.isCity(p) ? 5000 : 0);
+      const threat = memo((p: number) => landLinks(sim, p).reduce((s, n) => s + (enemyLand(n) ? strength(hostileArmies(sim, k.owner, n)) + 1 : 0), 0) + (sim.isCity(p) ? 5000 : 0));
       const points = [...line].sort((a, b) => threat(b) - threat(a) || a - b).slice(0, Math.max(1, rest.length));
       station(sim, k, rest.filter((a) => ours(a.province)), points, new Set(line), points[0]);
       return;
@@ -679,7 +708,7 @@ function frontOrder(sim: Simulation, k: Corps, armies: Army[], enemy: string, ad
   }
   // расстановка по линии: важнее точки, где у врага больше сил рядом, и города.
   // При наступлении армии на вражеской земле (идёт занятие) в расстановке не участвуют.
-  const threat = (p: number) => landLinks(sim, p).reduce((s, n) => s + (enemyLand(n) ? strength(hostileArmies(sim, k.owner, n)) + 1 : 0), 0) + (sim.isCity(p) ? 5000 : 0);
+  const threat = memo((p: number) => landLinks(sim, p).reduce((s, n) => s + (enemyLand(n) ? strength(hostileArmies(sim, k.owner, n)) + 1 : 0), 0) + (sim.isCity(p) ? 5000 : 0));
   // ИИ держит армии кучнее (по две на точку): иначе тонкую линию разбивают поодиночке
   const spread = sim.players.has(k.owner) ? armies.length : Math.ceil(armies.length / 2);
   const points = [...line].sort((a, b) => threat(b) - threat(a) || a - b).slice(0, Math.max(1, spread));
