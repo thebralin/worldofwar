@@ -88,8 +88,15 @@ export function aiLanding(sim: Simulation, cid: string): number | null {
     return port;
   }
   // свободные армии: не в корпусе, не в бою, не в пути на подавление мятежа
+  // и без других приказов (стоит или уже идёт в порт) — иначе десант и подавление мятежа перебивали друг друга
+  // каждые 6 тиков, армия ходила туда-сюда (обкатка, раунд 5)
+  const rebelDuty = (a: Army) => {
+    const p = a.path.length ? a.path[a.path.length - 1] : a.province;
+    return sim.owners.get(p) === cid && (sim.controller(p) === REBELS || sim.armiesAt(p).some((o) => o.owner === REBELS));
+  };
   const free = [...sim.armies.values()]
-    .filter((a) => a.owner === cid && !a.inBattle && !corpsOf(sim, a.id) && totalMen(a) >= MIN_LANDING / 2)
+    .filter((a) => a.owner === cid && !a.inBattle && !corpsOf(sim, a.id) && totalMen(a) >= MIN_LANDING / 2
+      && (!a.path.length || a.path[a.path.length - 1] === port) && !rebelDuty(a))
     .sort((x, y) => totalMen(y) - totalMen(x) || x.id - y.id);
   const room = () => capacity(fleet!) - cargoMen(fleet!);
   // в порту: на борт (слишком большую армию — делим пополам, пока не влезет)

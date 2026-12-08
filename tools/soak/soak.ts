@@ -65,8 +65,6 @@ function mixOf(ids: number[]): { mix: Record<string, number>; men: number } {
 
 function recordBattles() {
   for (const b of sim.battles.values()) {
-    // страна только что пала (армии удалены) — бой закроется на следующем тике
-    if (!sim.countries.get(b.attackerCountry)?.alive && b.attackerCountry !== 'rebels' || !sim.countries.get(b.defenderCountry)?.alive && b.defenderCountry !== 'rebels') continue;
     if (battleMix.has(b.id)) continue;
     const A = mixOf(b.attackers), D = mixOf(b.defenders);
     const p = sim.prov(b.province);
@@ -106,6 +104,8 @@ function checkInvariants() {
     if (a.inBattle && !sim.battles.has(a.inBattle)) issue('армия в несуществующем бою', `${a.owner} бой ${a.inBattle}`);
   }
   for (const b of sim.battles.values()) {
+    // страна только что пала (армии удалены) — бой закроется на следующем тике
+    if (!sim.countries.get(b.attackerCountry)?.alive && b.attackerCountry !== 'rebels' || !sim.countries.get(b.defenderCountry)?.alive && b.defenderCountry !== 'rebels') continue;
     if (!b.attackers.some((id) => sim.armies.has(id)) || !b.defenders.some((id) => sim.armies.has(id))) issue('бой без армий одной из сторон', `бой ${b.id} в ${sim.prov(b.province)?.name}`);
   }
   for (const f of sim.fleets.values()) {
