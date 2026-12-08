@@ -10,6 +10,7 @@ import { UNIT_CLASSES, type MapData, type SaveGame, type Scenario } from '../../
 import { SHIP_CLASSES } from '../../src/data/ships';
 import { BUILDING_BY_ID } from '../../src/data/buildings';
 import { corpsOf } from '../../src/sim/command';
+import * as conference from '../../src/sim/conference';
 
 const [scenarioId = '264bc', seedArg = '1', yearsArg = '300', out = 'soak.json'] = process.argv.slice(2);
 const seed = +seedArg, years = +yearsArg;
@@ -18,7 +19,9 @@ const map = JSON.parse(readFileSync(join(root, 'public/map/map.json'), 'utf8')) 
 const scenario = JSON.parse(readFileSync(join(root, `public/map/scenarios/${scenarioId}.json`), 'utf8')) as Scenario;
 
 const sim = new Simulation(map, scenario);
-sim.players = new Set(['__none']);
+// SOAK_PLAYER=rome — эта страна под «пассивным игроком»: ИИ за неё не думает, на предложения и окна никто не отвечает
+const PLAYER = process.env.SOAK_PLAYER || '';
+sim.players = new Set([PLAYER || '__none']);
 sim.rng = new Rng(seed * 7919 + 13);
 
 // ---------------- сбор ----------------
@@ -181,13 +184,21 @@ let crash: { tick: number; message: string; stack: string } | null = null;
 let reloadFails = 0, reloadChecks = 0;
 let fogErrors = 0;
 const startEra = sim.worldEra;
+const slotsBefore = new Map<number, number>();
+const playerStart = PLAYER ? sim.countries.get(PLAYER)?.provinces ?? 0 : 0;
+let playerWarYears = 0;
 outer: for (let y = 0; y < years; y++) {
   const ty = performance.now();
   for (let i = 0; i < 48; i++) {
     try {
       recordBattles();
+      // места в городах, где стройка завершится в этом тике (после стройки в том же тике город может уменьшиться)
+      slotsBefore.clear();
+      for (const [pid, k] of sim.construction) if (k.left <= 1) slotsBefore.set(pid, sim.slots(pid));
       const t1 = performance.now();
       sim.step();
+      // пассивный игрок на мирной конференции пасует (в настоящей игре конференция ждёт его хода на паузе)
+      if (PLAYER && sim.conference && conference.current(sim) === PLAYER) conference.act(sim, PLAYER, { kind: 'pass' });
       const dt = performance.now() - t1;
       if (dt > maxTickMs) { maxTickMs = dt; maxTickAt = sim.tick; }
       if (pending) {
@@ -212,7 +223,8 @@ outer: for (let y = 0; y < years; y++) {
       // постройка встала сверх мест города (проверка в тот же тик — места могли уменьшиться позже: переезд столицы, упадок)
       if (e.kind === 'built' && !BUILDING_BY_ID.get(e.building)?.upgradeOf) {
         const list = sim.buildings.get(e.province) ?? [];
-        if (list.length > sim.slots(e.province)) issue('построено сверх мест', `${sim.prov(e.province).name}: ${list.join(',')} при ${sim.slots(e.province)} местах`);
+        const slots = slotsBefore.get(e.province) ?? sim.slots(e.province);
+        if (list.length > slots) issue('построено сверх мест', `${sim.prov(e.province).name}: ${list.join(',')} при ${slots} местах`);
       }
       if (e.kind === 'battle') {
         for (const [id, rec] of battleMix) {
@@ -243,6 +255,7 @@ outer: for (let y = 0; y < years; y++) {
   }
   // сохранение → загрузка → одинаковое продолжение (две загрузки одного сохранения)
   if (y % 50 === 25) startReloadCheck();
+  if (PLAYER && sim.enemiesOf(PLAYER).length) playerWarYears++;
   const alive = [...sim.countries.values()].filter((c) => c.alive).length;
   if (alive <= 1) break;
 }
@@ -261,6 +274,8 @@ const result = {
   events, eventsByEra, firstEra, eliminated,
   alive: alive.length, top: alive.sort((a, b) => b.provinces - a.provinces).slice(0, 8).map((c) => ({ id: c.id, prov: c.provinces, era: c.era, gov: c.gov })),
   warsAtEnd: warLen,
+  // пассивный игрок: жив ли, провинции на старте и в конце, сколько лет воевал
+  player: PLAYER ? { id: PLAYER, alive: !!sim.countries.get(PLAYER)?.alive, startProv: playerStart, endProv: sim.countries.get(PLAYER)?.provinces ?? 0, warYears: playerWarYears, fellYear: eliminated.find((e) => e.country === PLAYER)?.year ?? null } : null,
   battles, yearly,
 };
 writeFileSync(out, JSON.stringify(result));

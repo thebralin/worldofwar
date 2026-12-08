@@ -11,6 +11,7 @@ type Game = {
   reloadChecks: number; reloadFails: number; fogErrors: number; issues: Record<string, { count: number; first: number; example: string }>;
   events: Record<string, number>; eventsByEra: Record<string, Record<string, number>>; firstEra: Record<string, number>; eliminated: { year: number; country: string; by: string }[];
   alive: number; top: { id: string; prov: number; era: number; gov: string }[]; warsAtEnd: number[]; battles: Rec[]; yearly: Record<string, number | string>[];
+  player?: { id: string; alive: boolean; startProv: number; endProv: number; warYears: number; fellYear: number | null } | null;
 };
 const games: Game[] = readdirSync(dir).filter((f) => f.endsWith('.json') && !f.endsWith('.save.json')).map((f) => JSON.parse(readFileSync(join(dir, f), 'utf8')));
 games.sort((a, b) => a.scenario.localeCompare(b.scenario) || a.seed - b.seed);
@@ -131,6 +132,14 @@ if (withAir.length) {
 L.push('## Кто побеждает', '');
 for (const g of games) L.push(`- ${g.scenario}#${g.seed}: ${g.top.slice(0, 5).map((t) => `${t.id} ${t.prov}п э${t.era} ${t.gov}`).join(', ')}; пало стран: ${g.eliminated.length}; войн в конце: ${g.warsAtEnd.length}${g.warsAtEnd.length ? ` (дольше всех ${Math.max(...g.warsAtEnd)} лет)` : ''}`);
 L.push('');
+
+// ---- пассивный игрок (SOAK_PLAYER): ИИ за него не думает, на предложения никто не отвечает ----
+const withPlayer = games.filter((g) => g.player);
+if (withPlayer.length) {
+  L.push('## Пассивный игрок', '', '| партия | страна | жив | провинций: старт → конец | лет в войне | пал в год |', '|---|---|---|---|---|---|');
+  for (const g of withPlayer) { const p = g.player!; L.push(`| ${g.scenario}#${g.seed} | ${p.id} | ${p.alive ? 'да' : '**нет**'} | ${p.startProv} → ${p.endProv} | ${p.warYears} из ${g.ranYears} | ${p.fellYear ?? '—'} |`); }
+  L.push('');
+}
 
 const md = L.join('\n');
 if (outFile) writeFileSync(outFile, md);
