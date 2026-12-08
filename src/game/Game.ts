@@ -109,6 +109,13 @@ export interface UIState {
 
 export type TouchPref = 'auto' | 'on' | 'off';
 /** имя автосохранения при сворачивании (телефон): хранится одно, заменяется */
+/** 1 год, 2 года, 5 лет, 21 год */
+export function yearsWord(n: number): string {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a >= 11 && a <= 14) return 'лет';
+  return b === 1 ? 'год' : b >= 2 && b <= 4 ? 'года' : 'лет';
+}
+
 export const AUTO_HIDDEN = 'Автосохранение (свёрнуто)';
 /** Цель приказа на телефоне: первое касание показывает, второе (или «✓») отдаёт приказ */
 export interface Aim { target: number; forecast: Forecast | null; requestId: number }
@@ -568,7 +575,11 @@ export class Game {
         break;
       }
       case 'occupied':
-        if (e.by === me && e.from === me) this.toast(`Освободили ${pn(e.province)}${e.region ? ` и округу (${e.region})` : ''}`, 'good');
+        if (e.liberator) {
+          const r = e.region ? ` и округу (${e.region})` : '';
+          if (e.from === me) this.toast(`${n(e.liberator)} освобождает ${pn(e.province)}${r} — земля снова наша`, 'good');
+          else if (e.liberator === me) this.toast(`Освободили ${pn(e.province)}${r} — земля возвращена хозяину: ${n(e.from ?? '')}`, 'good');
+        } else if (e.by === me && e.from === me) this.toast(`Освободили ${pn(e.province)}${e.region ? ` и округу (${e.region})` : ''}`, 'good');
         else if (e.by === me) this.toast(`Заняли ${pn(e.province)}${e.region ? ` и округу (${e.region})` : ''}`, 'good');
         else if (e.from === me) this.toast(`Потеряна ${pn(e.province)}${e.region ? ` с округой (${e.region})` : ''} — её занял враг: ${n(e.by)}`, 'bad');
         break;
@@ -581,14 +592,14 @@ export class Game {
         break;
       case 'conferenceEnd':
         if (e.loser === me) this.toast(`Конференция окончена: мы потеряли провинций — ${e.taken}`, 'bad');
-        else this.toast(`Мирная конференция по ${n(e.loser)} окончена: поделено провинций — ${e.taken}`, 'info');
+        else this.toast(`Мирная конференция окончена (проигравший — ${n(e.loser)}): поделено провинций — ${e.taken}`, 'info');
         break;
       case 'dealOffer':
         if (e.to === me) this.notice({ tone: 'info', flag: e.from, title: `${n(e.from)} предлагает сделку`, open: { kind: 'diplo', target: e.from }, openText: 'Посмотреть' });
         break;
       case 'dealDone':
         if (e.from === me) this.toast(`${n(e.to)}: ${e.accepted ? 'сделка заключена' : 'от сделки отказались'}`, e.accepted ? 'good' : 'bad');
-        else if (e.to === me && e.accepted) this.toast(`Сделка с ${n(e.from)} заключена`, 'good');
+        else if (e.to === me && e.accepted) this.toast(`Сделка заключена: ${n(e.from)}`, 'good');
         if (e.from === me || e.to === me) this.refreshDiplo();
         break;
       case 'colonyIntegrated':
@@ -607,7 +618,7 @@ export class Game {
         break;
       case 'peace':
         if (e.a === me || e.b === me) this.closeNoticeKey(`peace:${e.a === me ? e.b : e.a}`); // мир заключён иначе — предложение уже не нужно
-        if (e.a === me || e.b === me) this.toast(`Мир с ${n(e.a === me ? e.b : e.a)}${e.provinces ? `: получено провинций — ${e.provinces}` : ''}`, 'good');
+        if (e.a === me || e.b === me) this.toast(`Мир заключён: ${n(e.a === me ? e.b : e.a)}${e.provinces ? ` · получено провинций — ${e.provinces}` : ''}`, 'good');
         break;
       case 'peaceOffer':
         // не окно поверх всего, а уведомление: принять сразу или открыть условия; без ответа за год — отказ (2026-12-08)
@@ -618,7 +629,7 @@ export class Game {
         break;
       case 'peaceRejected':
         if (e.from === me) this.toast(`${n(e.to)} отвергает мир`, 'bad');
-        else if (e.to === me && this.closeNoticeKey(`peace:${e.from}`)) this.toast(`Предложение мира от ${n(e.from)} снято — не было ответа`, 'info');
+        else if (e.to === me && this.closeNoticeKey(`peace:${e.from}`)) this.toast(`${n(e.from)}: предложение мира снято — не было ответа`, 'info');
         break;
       case 'eliminated':
         this.closeNoticeKey(`peace:${e.country}`);
@@ -640,7 +651,7 @@ export class Game {
         const what: Record<string, string> = { pact: 'пакт о ненападении', trade: 'торговое соглашение', alliance: 'союз', vassalize: 'вассалитет', gift: 'подарок' };
         if (e.from === me && e.action === 'gift') this.toast(`Подарок отправлен: ${n(e.to)}`, 'good');
         else if (e.from === me) this.toast(`${n(e.to)}: ${e.accepted ? 'согласны' : 'отказ'} — ${what[e.action] ?? e.action}`, e.accepted ? 'good' : 'bad');
-        else if (e.to === me && e.accepted) this.toast(`Заключено: ${what[e.action] ?? e.action} с ${n(e.from)}`, 'good');
+        else if (e.to === me && e.accepted) this.toast(`Заключено: ${what[e.action] ?? e.action} — ${n(e.from)}`, 'good');
         if (e.from === me || e.to === me) this.refreshDiplo();
         break;
       }
@@ -653,8 +664,8 @@ export class Game {
         break;
       case 'allyJoined':
         // всегда пишем, кто, за кого и против кого
-        if (e.ally === me) this.notice({ tone: 'bad', flag: e.enemy, title: `Мы вступили в войну против ${n(e.enemy)}`, text: `По договору — на стороне ${n(e.side)}.`, open: { kind: 'peace', target: e.enemy }, openText: 'Переговоры' });
-        else if (e.side === me) this.toast(`${n(e.ally)} вступает в войну на нашей стороне против ${n(e.enemy)}`, 'good');
+        if (e.ally === me) this.notice({ tone: 'bad', flag: e.enemy, title: `Мы вступили в войну: противник — ${n(e.enemy)}`, text: `По союзному договору (союзник — ${n(e.side)}).`, open: { kind: 'peace', target: e.enemy }, openText: 'Переговоры' });
+        else if (e.side === me) this.toast(`${n(e.ally)} вступает в войну на нашей стороне (противник — ${n(e.enemy)})`, 'good');
         else if (e.enemy === me) this.notice({ tone: 'bad', flag: e.ally, title: `${n(e.ally)} вступает в войну против нас`, text: `На стороне ${n(e.side)}.`, open: { kind: 'peace', target: e.ally }, openText: 'Переговоры' });
         break;
       case 'revolt':
@@ -662,7 +673,7 @@ export class Game {
         break;
       case 'breakaway':
         if (e.country === me) this.notice({ tone: 'bad', title: `${pn(e.province)} отпала`, text: e.to ? `Мятежники вернули её прежнему хозяину: ${n(e.to)}.` : 'Мятежники удержали её — земля стала ничейной.' });
-        else if (e.to === me) this.toast(`${pn(e.province)} восстала против ${n(e.country)} и вернулась к нам`, 'good');
+        else if (e.to === me) this.toast(`${pn(e.province)}: восстание — провинция вернулась к нам (была у: ${n(e.country)})`, 'good');
         break;
       case 'assimilated':
         if (e.country === me) this.toast(`${pn(e.province)} ассимилирована: полный доход и найм`, 'good');
@@ -671,17 +682,17 @@ export class Game {
         // союзник воюет без нас — предлагаем вступиться (плейтест 4)
         if (e.to !== me) break;
         const { ally, enemy } = e;
-        this.notice({ tone: 'info', flag: ally, title: `Союзник ${n(ally)} воюет с ${n(enemy)}`, text: 'Мы пока не в этой войне. Вступиться за союзника?',
+        this.notice({ tone: 'info', flag: ally, title: `Союзник воюет: ${n(ally)} — ${n(enemy)}`, text: 'Мы пока не в этой войне. Вступиться за союзника?',
           action: () => this.cmd((c) => ({ type: 'joinWar', country: c, ally, enemy })), actionText: 'Вступить' });
         break;
       }
       case 'coalition':
         if (e.against === me) this.toast(`Против нас собирается коалиция: ${e.members.map((x) => n(x)).join(', ')}`, 'bad');
-        else if (e.members.includes(me ?? '')) this.toast(`Мы в коалиции против ${n(e.against)}`, 'info');
+        else if (e.members.includes(me ?? '')) this.toast(`Мы в коалиции — её цель: ${n(e.against)}`, 'info');
         break;
       case 'treatyBroken':
         if (e.with === me) this.toast(`${n(e.by)} нарушает пакт о ненападении!`, 'bad');
-        else if (e.by === me) this.toast(`Мы нарушили пакт с ${n(e.with)} — все стали хуже к нам относиться`, 'bad');
+        else if (e.by === me) this.toast(`Мы нарушили пакт (${n(e.with)}) — все стали хуже к нам относиться`, 'bad');
         break;
       case 'techDone':
         if (e.country === me) this.toast(`Изучено: ${TECH_BY_ID.get(e.tech)?.name}`, 'good');
@@ -713,7 +724,7 @@ export class Game {
         break;
       case 'navalBattle':
         if (e.winner === me) this.toast(`Победа на море над ${n(e.loser)}: потоплено ${e.sunk.toLocaleString('ru-RU')} эск.`, 'good');
-        else if (e.loser === me) this.toast(`Поражение на море от ${n(e.winner)}: потеряно ${e.sunk.toLocaleString('ru-RU')} эск.`, 'bad');
+        else if (e.loser === me) this.toast(`Поражение на море (противник — ${n(e.winner)}): потеряно ${e.sunk.toLocaleString('ru-RU')} эск.`, 'bad');
         break;
       case 'fleetDestroyed':
         if (e.owner === me) this.toast(`Наш флот потоплен${e.men ? `, погибло ${fmtN(e.men)} солдат на борту` : ''}`, 'bad');
@@ -722,7 +733,7 @@ export class Game {
         if (e.owner === me) this.toast(`Высадка: ${fmtN(e.men)} чел. в ${pn(e.province)}`, 'good');
         break;
       case 'rulerDied':
-        if (e.country === me) this.toast(`${e.cause === 'battle' ? 'Пал в бою' : 'Скончался'} наш правитель ${e.name} (${e.age} лет)`, 'bad');
+        if (e.country === me) this.toast(`${e.cause === 'battle' ? 'Пал в бою' : 'Скончался'} наш правитель ${e.name} (${e.age} ${yearsWord(e.age)})`, 'bad');
         break;
       case 'newRuler':
         if (e.country === me) this.toast(`${e.great ? '★ Великий правитель! ' : ''}Новый правитель: ${e.name}`, e.great ? 'good' : 'info');
@@ -808,7 +819,7 @@ export class Game {
     if (this.overlordOf(me)) return 'мы вассал — войны объявляет сюзерен';
     if (this.overlordOf(target) === me || this.overlordOf(me) === target) return 'нельзя воевать со своим вассалом/сюзереном';
     const t = snap.truces.find((x) => (x.a === me && x.b === target) || (x.a === target && x.b === me));
-    if (t && t.until > snap.tick) return `перемирие после прошлой войны — ещё ${Math.max(1, Math.ceil((t.until - snap.tick) / GAME_YEAR))} г.`;
+    if (t && t.until > snap.tick) return `перемирие после прошлой войны — ещё ≈ ${this.ticksToText(t.until - snap.tick)}`;
     return null;
   }
 
@@ -1495,7 +1506,8 @@ export class Game {
   ticksToText(ticks: number): string {
     const rate = this.store.get().snapshot?.calRate ?? 1;
     const days = (ticks / GAME_YEAR) * rate * 365;
-    if (days >= 360) return `${Math.round(days / 365)} г.`;
+    // срок, а не дата: «12 лет», а не «12 г.» — рядом с годом партии «≈ 258 г.» читалось как дата (ночная проверка 2026-12-09)
+    if (days >= 360) { const y = Math.round(days / 365); return `${y} ${yearsWord(y)}`; }
     if (days >= 28) return `${Math.round(days / 30.4)} мес.`;
     if (days >= 7) return `${Math.round(days / 7)} нед.`;
     return `${Math.max(1, Math.round(days))} дн.`;
@@ -1523,7 +1535,7 @@ export class Game {
     if (path.length < 2 || !enemy) { this.toast('Кликните начало и конец участка — наши (или союзные) провинции у границы с противником', 'bad'); return; }
     const advance = k?.order.kind === 'front' && k.order.enemy === enemy ? k.order.advance : false;
     this.corpsOrder(mode.corps, { kind: 'front', enemy, advance, ends: [path[0], path[path.length - 1]] });
-    this.toast(`Участок фронта против ${this.shortName(enemy)} задан — корпус держит линию между отмеченными концами`, 'good');
+    this.toast(`Участок фронта задан (${this.shortName(enemy)}) — корпус держит линию между отмеченными концами`, 'good');
   }
 
   /**
@@ -1617,7 +1629,7 @@ export class Game {
       if (!me || !enemy || enemy === me || this.isFriendly(me, enemy)) { this.toast('Кликните по провинции другой страны (не союзника)', 'bad'); return; }
       const k = this.corps(mode.corps);
       this.corpsOrder(mode.corps, { kind: 'front', enemy, advance: k?.order.kind === 'front' ? k.order.advance : false });
-      this.toast(`${k?.name ?? 'Корпус'}: фронт против ${this.shortName(enemy)} по всей границе`, 'good');
+      this.toast(`${k?.name ?? 'Корпус'}: фронт по всей границе (${this.shortName(enemy)})`, 'good');
       return;
     }
     if (mode.kind === 'attack') this.corpsOrder(mode.corps, { kind: 'attack', target });

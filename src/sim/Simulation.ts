@@ -978,6 +978,10 @@ export class Simulation {
     this.airTraining = this.airTraining.filter((t) => t.country !== victim);
     for (const w of [...this.airWings.values()]) if (w.owner === victim) this.airWings.delete(w.id);
     this.elections = this.elections.filter((e) => e.country !== victim);
+    // корпуса и сделки погибшей страны — сразу, а не при следующей чистке (ночная проверка 2026-12-09)
+    for (const k of [...this.corps.values()]) if (k.owner === victim) this.corps.delete(k.id);
+    this.payments = this.payments.filter((p) => p.from !== victim && p.to !== victim);
+    this.leases = this.leases.filter((l) => l.from !== victim && l.to !== victim);
     c.ruler = null; c.heir = null;
     this.wars = this.wars.filter((w) => w.a !== victim && w.b !== victim);
     for (const [p, ctl] of [...this.controllers]) if (ctl === victim) this.setController(p, null);
@@ -1242,10 +1246,13 @@ export class Simulation {
       if (s.progress < 1) continue;
       this.sieges.delete(pid);
       if (ctrl === null) colonies.finishColonize(this, country, pid);
-      else if (ctrl === REBELS && own && own !== country && !this.atWar(country, own)) {
-        // плейтест 5: чужая (не воюющая с хозяином) страна выбила мятежников — провинция возвращается хозяину,
-        // а не остаётся у «левой» страны
+      else if (own && own !== country && !this.atWar(country, own)) {
+        // чужая (не воюющая с хозяином) страна выбила мятежников (плейтест 5) или общего врага (ночная проверка
+        // 2026-12-09: союзник отбивал у врага нашу провинцию и держал её у себя навсегда — мира между ними не бывает)
+        // — провинция и округа, которую держал тот же захватчик, возвращаются хозяину
         this.setController(pid, own);
+        const region = this.isCity(pid) ? this.takeRegion(pid, own, own) : 0;
+        this.events.push({ kind: 'occupied', province: pid, by: own, from: own, region, liberator: country });
       } else {
         this.setController(pid, country);
         // мятежники берут только саму провинцию, без округи (sim/unrest.ts)
@@ -1414,6 +1421,11 @@ export class Simulation {
     for (const t of sim.training) { t.gen ??= 1; t.exp ??= 0; }
     for (const t of sim.templates.values()) t.units = fillClasses(t.units, 0);
     for (const k of sim.corps.values()) k.template = fillClasses(k.template, 0);
+    // до 2026-12-09 союзник, отбивший у общего врага чужую провинцию, держал её у себя навсегда — возвращаем хозяевам
+    for (const [p, ctl] of [...sim.controllers]) {
+      const o = sim.owners.get(p);
+      if (o && ctl !== REBELS && o !== REBELS && !sim.atWar(ctl, o)) sim.controllers.delete(p);
+    }
     sim.updateWorldEra();
     sim.regionsDirty = true;
     // доход пересчитываем (миграции, кэши), но затем возвращаем сохранённый: во время боя содержание
@@ -1671,9 +1683,10 @@ export class Simulation {
       settleQueue: Object.fromEntries([...this.settleQueue].map(([k, v]) => [k, [...v]])),
       settleProgress: Object.fromEntries([...this.settleProgress].map(([p, t]) => [p, t / COLONIZE.ticks])),
       settleNote: Object.fromEntries(this.settleNote),
-      buildQueue: Object.fromEntries([...this.buildQueue].map(([p, e]) => [p, [...e.items]])),
+      // очередь и уклон прежнего хозяина до чистки (раз в 4 тика) новому хозяину не показываем
+      buildQueue: Object.fromEntries([...this.buildQueue].filter(([p, e]) => this.owners.get(p) === e.country).map(([p, e]) => [p, [...e.items]])),
       govFocus: Object.fromEntries(this.govFocus),
-      cityFocus: Object.fromEntries([...this.cityFocus].map(([p, f]) => [p, f.focus])),
+      cityFocus: Object.fromEntries([...this.cityFocus].filter(([p, f]) => this.owners.get(p) === f.country).map(([p, f]) => [p, f.focus])),
       deals: [...this.pendingDeals.values()].map((x) => JSON.parse(JSON.stringify(x)) as Deal),
       payments: this.payments.map((p) => ({ ...p })), leases: this.leases.map((l) => ({ ...l })),
       conference: this.conference ? JSON.parse(JSON.stringify(this.conference)) as Conference : null,

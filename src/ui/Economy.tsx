@@ -1,6 +1,6 @@
 // Окна этапа 3: дерево технологий, экономика, постройки города.
 import type { Game } from '../game/Game';
-import { MAX_ERA, TECHS, TECH_BY_ID, techCost } from '../data/tech';
+import { TECHS, TECH_BY_ID, techCost } from '../data/tech';
 import { BUILDINGS, BUILDING_BY_ID, slotsFor } from '../data/buildings';
 import { GENERATIONS, availGen, branchBlock, missingFor } from '../data/units';
 import { RESOURCE_ERA, RESOURCE_RU } from '../data/config';
@@ -17,7 +17,7 @@ export function ResearchChip({ game, c }: { game: Game; c: CountryState }) {
   const cost = t ? techCost(t, c.provinces) : 0;
   const pct = t ? Math.min(100, Math.round((c.science / cost) * 100)) : 0;
   return (
-    <button class={'p research-chip' + (t ? '' : ' idle')} onClick={() => game.openModal({ kind: 'tech' })} title="Открыть дерево технологий">
+    <button class={'p research-chip' + (t ? '' : ' idle')} onClick={() => game.openModal({ kind: 'tech' })} title={t ? `Исследуется: ${t.name} — ${pct}%. Открыть дерево технологий` : 'Открыть дерево технологий'}>
       <Icon name="flask" color="#b99cf0" size={16} />
       {t ? (
         <span class="rc-body"><span class="small">{t.name}</span><span class="rc-bar"><span style={{ width: `${pct}%` }} /></span></span>
@@ -41,7 +41,10 @@ const RES_ORDER: Resource[] = ['horses', 'wood', 'iron', 'copper', 'saltpeter', 
 export function EconomyWindow({ game, snap }: { game: Game; snap: Snapshot }) {
   const me = game.store.get().player!;
   const c = snap.countries[me];
-  const cities = snap.cities.filter((p) => game.owners.get(p) === me);
+  // столица первой, дальше — по размеру и названию (раньше — в порядке номеров провинций, вперемешку)
+  const cities = snap.cities.filter((p) => game.owners.get(p) === me).sort((a, b) =>
+    Number(snap.capitals[me] === b) - Number(snap.capitals[me] === a) || (snap.cityLevels[b] ?? 1) - (snap.cityLevels[a] ?? 1)
+    || (game.province(a)?.name ?? '').localeCompare(game.province(b)?.name ?? '', 'ru'));
   return (
     <div class="modal-bg" onClick={() => game.openModal(null)}>
       <div class="p modal wide" onClick={(e) => e.stopPropagation()}>
@@ -65,7 +68,7 @@ export function EconomyWindow({ game, snap }: { game: Game; snap: Snapshot }) {
                   <span class="k small">{RES_INFO[r]}</span>
                 </div>
               ))}
-              <div class="k small">Ресурсы дают провинции на карте (видно в панели провинции). Занятые врагом не считаются. {c.era < MAX_ERA ? `С новыми эпохами станут нужны селитра, уголь, нефть и каучук.` : ''}</div>
+              <div class="k small">Ресурсы дают провинции на карте (видно в панели провинции). Занятые врагом не считаются. {(() => { const later = (Object.keys(RESOURCE_ERA) as Resource[]).filter((r) => RESOURCE_ERA[r] > c.era).map((r) => RESOURCE_RU[r]); return later.length ? `С новыми эпохами станут нужны: ${later.join(', ')}.` : ''; })()}</div>
             </div>
           </div>
           <GovernorBox game={game} snap={snap} me={me} />

@@ -34,6 +34,7 @@ export const access = (sim: Simulation, a: string, b: string) => !!diplo.findTre
 
 /** Сколько лет осталось у срочного обязательства */
 const yearsOf = (sim: Simulation, n: number) => Math.max(1, Math.min(DEAL.maxYears, Math.round(n)));
+const yearsTxt = (n: number) => { const d = n % 10, h = n % 100; return `${n} ${d === 1 && h !== 11 ? 'год' : d >= 2 && d <= 4 && (h < 12 || h > 14) ? 'года' : 'лет'}`; };
 
 /** Ценность провинции для страны в золоте (доход за несколько лет + город + ресурс) */
 function provinceValue(sim: Simulation, pid: number): number {
@@ -126,8 +127,8 @@ export function previewDeal(sim: Simulation, d: Deal): DealPreview {
   if (!d.give.length && !d.take.length && !d.treaties.length) return veto('сделка пустая');
   for (const it of d.give) { const b = itemBlock(sim, d.from, d.to, it); if (b) return veto(`мы: ${b}`); }
   for (const it of d.take) { const b = itemBlock(sim, d.to, d.from, it); if (b) return veto(`они: ${b}`); }
-  const name = (it: DealItem) => it.kind === 'gold' ? `${Math.round(it.amount)} золота` : it.kind === 'goldYearly' ? `${Math.round(it.amount)} золота в год × ${yearsOf(sim, it.years)} лет`
-    : it.kind === 'province' ? sim.prov(it.province).name : `ресурс на ${yearsOf(sim, it.years)} лет`;
+  const name = (it: DealItem) => it.kind === 'gold' ? `${Math.round(it.amount)} золота` : it.kind === 'goldYearly' ? `${Math.round(it.amount)} золота в год, ${yearsTxt(yearsOf(sim, it.years))}`
+    : it.kind === 'province' ? sim.prov(it.province).name : `ресурс на ${yearsTxt(yearsOf(sim, it.years))}`;
   for (const it of d.give) reasons.push({ text: `получают: ${name(it)}`, value: Math.round(itemValue(sim, d.to, d.from, it)) });
   for (const it of d.take) reasons.push({ text: `отдают: ${name(it)}`, value: Math.round(itemValue(sim, d.to, d.to, it)) });
   for (const t of d.treaties) {
@@ -206,7 +207,9 @@ export function dealsYearly(sim: Simulation) {
 export function applyLeases(sim: Simulation, base: Map<string, Record<string, number>>) {
   for (const l of sim.leases) {
     const to = sim.countries.get(l.to), have = base.get(l.from);
-    if (!to || !have || !(have[l.resource] > 0) || to.resources[l.resource] > 0) continue;
+    // погибшая страна или война между сторонами — аренда не действует уже сейчас (снимается в dealsYearly)
+    if (!to?.alive || !sim.countries.get(l.from)?.alive || sim.atWar(l.from, l.to)) continue;
+    if (!have || !(have[l.resource] > 0) || to.resources[l.resource] > 0) continue;
     to.resources[l.resource] = 1; to.traded.push(l.resource);
   }
 }
@@ -215,7 +218,8 @@ export function applyLeases(sim: Simulation, base: Map<string, Record<string, nu
 export function applyPayments(sim: Simulation) {
   for (const p of sim.payments) {
     const a = sim.countries.get(p.from), b = sim.countries.get(p.to);
-    if (a && b) { a.income.gold -= p.amount; b.income.gold += p.amount; }
+    // мёртвой стране и врагу не платим уже сейчас, а не с конца года (ночная проверка 2026-12-09)
+    if (a?.alive && b?.alive && !sim.atWar(p.from, p.to)) { a.income.gold -= p.amount; b.income.gold += p.amount; }
   }
 }
 

@@ -33,7 +33,8 @@
     "test:air": "tsx tools/tests/air.ts",
     "test:ailanding": "tsx tools/tests/ailanding.ts",
     "test:aipeace": "tsx tools/tests/aipeace.ts",
-    "test:government": "tsx tools/tests/government.ts"
+    "test:government": "tsx tools/tests/government.ts",
+    "test:night9": "tsx tools/tests/night9.ts"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

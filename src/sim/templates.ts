@@ -7,6 +7,7 @@ import { UNIT_CLASSES, type DivTemplate, type UnitClass } from '../data/types';
 import { TEMPLATE, PER_UNIT } from '../data/templates';
 import { emptyMen, foldRetired, perClass, sumMen } from '../data/units';
 import { depthMap } from './supply';
+import { recruitCostMul } from './exhaustion';
 import type { Simulation } from './Simulation';
 
 const clampUnits = (u: Record<UnitClass, number>): Record<UnitClass, number> => {
@@ -40,18 +41,33 @@ export function deleteTemplate(sim: Simulation, country: string, id: number) {
   sim.training = sim.training.map((x) => (x.template === id ? { ...x, template: undefined } : x));
 }
 
-/** Нанять дивизии по шаблону: отряды ставятся в обучение, по готовности собираются в одну армию */
+/**
+ * Почему дивизию по шаблону сейчас не нанять (null — можно): город, ресурсы на каждый класс, цена всей дивизии.
+ * Проверяется до оплаты — иначе часть отрядов оплачивалась, а дивизия оставалась недоделанной (ночная проверка 2026-12-09).
+ */
+export function divisionBlock(sim: Simulation, country: string, pid: number, t: DivTemplate): string | null {
+  const block = sim.recruitBlock(country, pid);
+  if (block) return block;
+  for (const c of UNIT_CLASSES) if (t.units[c] > 0) { const need = sim.unitResourceNeed(country, c); if (need) return need; }
+  const k = sim.countries.get(country);
+  if (!k) return 'нет страны';
+  const cost = divisionCost(sim, country, t), mul = recruitCostMul(k);
+  if (k.gold < cost.gold * mul) return 'не хватает золота на всю дивизию';
+  if (k.production < cost.production * mul) return 'не хватает производства на всю дивизию';
+  if (k.manpower < cost.manpower) return 'не хватает людских ресурсов на всю дивизию';
+  return null;
+}
+
+/** Нанять дивизии по шаблону: отряды ставятся в обучение, по готовности собираются в одну армию.
+ *  Нанимается только целая дивизия: не хватает на неё — не тратим ничего. */
 export function recruitDivision(sim: Simulation, country: string, pid: number, id: number, count = 1) {
   const t = sim.templates.get(id);
   if (!t || t.owner !== country) return;
   for (let n = 0; n < Math.max(1, Math.min(10, count)); n++) {
+    const why = divisionBlock(sim, country, pid, t);
+    if (why) { if (n === 0) sim.events.push({ kind: 'cannotRecruit', owner: country, reason: why }); return; }
     const div = sim.nextDivId++;
-    let any = false;
-    for (const c of UNIT_CLASSES) {
-      if (t.units[c] > 0 && sim.recruit(country, pid, c, t.units[c], { div, template: id })) any = true;
-      else if (t.units[c] > 0) return; // не хватило денег — дальше не нанимаем
-    }
-    if (!any) return;
+    for (const c of UNIT_CLASSES) if (t.units[c] > 0) sim.recruit(country, pid, c, t.units[c], { div, template: id });
   }
 }
 

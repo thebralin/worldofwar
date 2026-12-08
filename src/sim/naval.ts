@@ -206,6 +206,17 @@ export function disbandFleet(sim: Simulation, country: string, fleetId: number):
   return true;
 }
 
+/**
+ * Высадка не удалась (пока флот шёл, заключили мир, берег стал чужим, порт заняли): цель снимается, армии остаются
+ * на борту, владельцу — сообщение. Раньше флот так и стоял с целью «Высадка» и молчал (ночная проверка 2026-12-09).
+ */
+function landingFailed(sim: Simulation, f: Fleet) {
+  if (!f.landAt) return;
+  const name = sim.prov(f.landAt)?.name ?? '';
+  f.landAt = 0;
+  if (f.cargo.length) sim.events.push({ kind: 'cannotRecruit', owner: f.owner, reason: `${f.name}: высадка в ${name} невозможна (туда больше нельзя входить) — армии остались на борту` });
+}
+
 // ---------------- тик ----------------
 function moveFleets(sim: Simulation) {
   for (const f of sim.fleets.values()) {
@@ -218,10 +229,10 @@ function moveFleets(sim: Simulation) {
     f.progress += 1 / Math.max(1, f.stepTicks);
     if (f.progress < 1) continue;
     const next = f.path[0];
-    if (!isSea(sim, next) && !canDock(sim, f.owner, next)) { f.path = []; f.progress = 0; continue; }
+    if (!isSea(sim, next) && !canDock(sim, f.owner, next)) { f.path = []; f.progress = 0; landingFailed(sim, f); continue; }
     f.zone = next; f.path.shift(); f.progress = 0;
     if (f.path.length) f.stepTicks = fleetTicks(sim, f.zone, f.path[0], speedMul(f));
-    else if (f.landAt) land(sim, f, f.landAt);
+    else if (f.landAt && !land(sim, f, f.landAt)) landingFailed(sim, f);
   }
 }
 

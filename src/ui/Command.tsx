@@ -6,6 +6,10 @@ import { BRANCHES, GENERATIONS, MOBILIZE, PER_UNIT, branchBlock, UNIT_CLASS_RU, 
 import { UNIT_CLASSES, type Army, type Corps, type Snapshot, type UnitClass } from '../data/types';
 import { Flag, Icon } from './Icons';
 import { sumShips } from '../data/ships';
+import { AIR_GENS, AIR_MISSION_RU } from '../data/air';
+import { setProvTab } from './provTab';
+
+const WING_SHORT = { idle: 'на базе', support: 'поддержка', superiority: 'небо', bomb: 'бомбит' } as const;
 import { CollapseBtn, collapsedClass } from './Collapse';
 import { corpsColor } from '../render/ArmyLayer';
 
@@ -21,7 +25,7 @@ export function orderText(game: Game, k: Corps): string {
     case 'defend': return `оборона области у ${pn(o.center)}`;
     case 'attack': return `наступление на ${pn(o.target)}`;
     case 'siege': return `осада ${pn(o.city)} и округи`;
-    case 'front': return `фронт против ${game.shortName(o.enemy)}: ${o.advance ? 'наступать' : 'держать'}`;
+    case 'front': return `фронт: ${game.shortName(o.enemy)} · ${o.advance ? 'наступать' : 'держать'}`;
   }
 }
 
@@ -176,6 +180,7 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
   const byId = new Map(snap.armies.map((a) => [a.id, a]));
   const loose = snap.armies.filter((a) => a.owner === me && !corpsList.some((k) => k.armies.includes(a.id)));
   const fleets = snap.fleets.filter((f) => f.owner === me);
+  const wings = snap.airWings.filter((w) => w.owner === me);
   const selSet = new Set(s.multi.length ? s.multi : [s.selectedArmy]);
   return (
     <div class={'p sidebar' + collapsedClass(game, 'sidebar')}>
@@ -231,6 +236,20 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
                 {f.inBattle ? <span class="small neg">бой</span> : f.path.length ? <span class="small k">в пути</span> : null}
                 {f.cargo.length > 0 && <span class="small k" title="Армий на борту">⛟{f.cargo.length}</span>}
                 <b class="num small">{sumShips(f.ships).toFixed(1).replace('.0', '')} эск.</b>
+              </div>
+            ))}
+          </div>
+        )}
+        {wings.length > 0 && (
+          // авиакрылья управляются в своём городе (вкладка «Войска»), но список нужен здесь: иначе не найти, где они
+          <div class="sb-corps">
+            <div class="sb-head"><span class="sb-title grow k small">АВИАЦИЯ · {wings.length}</span></div>
+            {wings.map((w) => (
+              <div class="sb-army" title={`${AIR_GENS[Math.round(w.gen) - 1]?.name ?? ''}: ${AIR_MISSION_RU[w.mission]}. Нажмите — аэродром ${game.province(w.base)?.name ?? ''}, вкладка «Войска»`}
+                onClick={() => { setProvTab('army'); game.select(w.base); game.focus(w.base); setTimeout(() => document.querySelector(`[data-wing="${w.id}"]`)?.scrollIntoView({ block: 'nearest' }), 120); }}>
+                <span class="grow sb-name">✈ {w.name}</span>
+                <span class="small k nowrap">{w.transit > 0 ? 'перелёт' : WING_SHORT[w.mission]}</span>
+                <b class={'num small' + (w.str < 0.35 ? ' neg' : '')}>{Math.round(w.str * 100)}%</b>
               </div>
             ))}
           </div>

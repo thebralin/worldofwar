@@ -396,7 +396,7 @@ export interface Forecast {
 
 export type GameEvent =
   | { kind: 'battle'; province: number; winner: string; loser: string; winnerLoss: number; loserLoss: number; pursuit?: number; rout?: boolean }
-  | { kind: 'occupied'; province: number; by: string; from: string | null; region?: number }
+  | { kind: 'occupied'; province: number; by: string; from: string | null; region?: number; liberator?: string }
   | { kind: 'colonized'; province: number; by: string; colony?: boolean }
   | { kind: 'colonyIntegrated'; country: string; province: number }
   | { kind: 'dealOffer'; id: number; from: string; to: string }

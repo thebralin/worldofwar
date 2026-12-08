@@ -114,9 +114,11 @@ button:disabled { cursor: default; }
 /* высота фиксирована — текст в одну строку и кнопка не сжимается (плейтест 5: перенос вылезал за рамку кнопки) */
 .mini { height: 22px; padding: 0 8px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.2); font-size: 12px; cursor: pointer; white-space: nowrap; flex: none; }
 .nowrap { white-space: nowrap; flex: none; }
-.mini:hover { background: #2a313a; }
+.mini:hover:not(:disabled) { background: #2a313a; }
 .mini.red { background: #8f2f29; border-color: #000; }
-.mini.red:hover { background: #a8382f; }
+.mini.red:hover:not(:disabled) { background: #a8382f; }
+/* недоступная маленькая кнопка выглядит недоступной (ночная проверка 2026-12-09: «Расформировать флот» с армиями на борту) */
+.mini:disabled { opacity: 0.45; cursor: default; }
 .btn { height: 32px; padding: 0 14px; background: var(--btn); border: 1px solid rgba(255, 255, 255, 0.18); font-size: 14px; cursor: pointer; }
 .btn:hover:not(:disabled) { background: #2a313a; }
 .btn-red { height: 32px; padding: 0 14px; background: #8f2f29; border: 1px solid #000; font-weight: 700; font-size: 14px; cursor: pointer; }

@@ -5,6 +5,7 @@ import { ECONOMY } from '../data/config';
 import type { Snapshot } from '../data/types';
 import { COLONIZE, colonizeCost, settleSlots } from '../data/colonies';
 import { GENERATIONS, recruitOffer } from '../data/units';
+import { slotsFor } from '../data/buildings';
 
 const fmt = (n: number) => Math.floor(n).toLocaleString('ru-RU');
 
@@ -20,17 +21,21 @@ export function CityGrowth({ game, pid, snap }: { game: Game; pid: number; snap:
   const besieged = snap.sieges.some((s) => s.province === pid);
   const years = Math.ceil(yearsPerLevel(lvl, region, era) * (1 - g));
   const def = CITY_LEVELS[lvl];
+  // места — с бонусом столицы и технологий, как в «Экономике» и вкладке «Постройки» (ночная проверка 2026-12-09: было базовое число уровня)
+  const slots = owner && snap.countries[owner] ? slotsFor(lvl, snap.capitals[owner] === pid, snap.countries[owner].techs) : def.slots;
   let state: string;
   if (occupied) state = 'под оккупацией — город приходит в упадок';
   else if (besieged) state = 'в осаде — рост остановлен';
   else if (lvl >= max) state = lvl >= MAX_CITY_LEVEL ? 'наибольший размер' : 'предел размера в эту эпоху';
+  // срок в сотни лет выглядел как ошибка («следующий уровень ≈ 2004 г.» в 264 г. до н.э.) — пишем, почему город почти не растёт
+  else if (years * (snap.calRate ?? 1) > 150) state = region ? `растёт очень медленно (больше ${Math.floor(years * (snap.calRate ?? 1) / 50) * 50} лет) · округа ${region} пров.` : 'почти не растёт: у города нет сельской округи (соседние провинции тянутся к другим городам)';
   else state = `следующий уровень ≈ ${game.ticksToText(years * 48)} · округа ${region} пров.`;
   return (
     <div class="city-growth">
       <div class="row gap small">
         <b>{def.name}</b><span class="k">ур. {lvl}/{MAX_CITY_LEVEL}</span>
         <span class="k ml-auto" title="Доход города, места под постройки, людские ресурсы, сколько отрядов обучается одновременно">
-          доход ×{def.income} · мест {def.slots} · обучение {def.training} отр.
+          доход ×{def.income} · мест {slots} · обучение {def.training} отр.
         </span>
       </div>
       <div class="rc-bar"><span style={{ width: `${Math.round((lvl >= max ? 1 : g) * 100)}%` }} /></div>

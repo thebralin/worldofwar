@@ -6,6 +6,7 @@ import { UNIT_CLASSES, type CountryState, type DivTemplate, type Snapshot, type 
 import { BRANCHES, COMBAT, branchBlock, FRONT, GENERATIONS, MOUNTED, SUPPORT, UNIT_CLASS_RU, UNIT_ICON, fillClasses, genStats, hasTrait, recruitOffer, sumMen } from '../data/units';
 import { PER_UNIT, TEMPLATE, TEMPLATE_PRESETS } from '../data/templates';
 import { combatWidth } from '../sim/battle';
+import { EXH } from '../sim/exhaustion';
 import { Icon } from './Icons';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
@@ -88,6 +89,9 @@ export function TemplatesWindow({ game, snap, me }: { game: Game; snap: Snapshot
               <div>Людей: <b>{fmt(info.men)}</b> · первая линия {fmt(info.front)} (ширина боя на равнине сейчас ≈ {fmt(width)})</div>
               <div>Цена: <b>{fmt(info.gold)}</b> золота · {fmt(info.production)} производства · {fmt(info.manpower)} чел. · содержание {fmt(info.upkeep)}/год</div>
               <div>Сила: атака {fmt(info.attack / 1000)} · защита {info.defense.toFixed(2)} на человека{info.mixed ? ' · смешанная +10%' : ''}</div>
+              {UNIT_CLASSES.filter((k) => draft.units[k] > 0 && (branchBlock(k, c.gens) || !recruitOffer(k, c.gens[k], c.resources))).map((k) => (
+                <div class="neg">{UNIT_CLASS_RU[k]} сейчас не нанять: {branchBlock(k, c.gens) ?? 'нет нужного ресурса'} — такую дивизию не нанять, пока это не изменится</div>
+              ))}
             </div>
             <div class="row gap">
               <button class="btn good" disabled={info.total === 0} onClick={save}>{draft.id ? 'Сохранить' : 'Создать шаблон'}</button>
@@ -116,7 +120,10 @@ export function DivisionRecruit({ game, snap, pid, me }: { game: Game; snap: Sna
     <div class="row gap"><span class="k small grow">Дивизии по шаблону (как в HOI4)</span><button class="mini" onClick={() => game.openModal({ kind: 'templates' })}>Шаблоны…</button></div>
   );
   const info = divisionInfo(c, t.units);
-  const ok = c.gold >= info.gold && c.production >= info.production && c.manpower >= info.manpower;
+  // класс, который сейчас не нанять (нет ресурса или ветка ещё/уже недоступна): дивизия нанимается только целиком
+  const noClass = UNIT_CLASSES.find((k) => t.units[k] > 0 && (branchBlock(k, c.gens) || !recruitOffer(k, c.gens[k], c.resources)));
+  const mul = c.mobilized ? EXH.mob.costMul : 1;
+  const ok = !noClass && c.gold >= info.gold * mul && c.production >= info.production * mul && c.manpower >= info.manpower;
   return (
     <div class="col gap div-recruit">
       <div class="row gap">
@@ -129,8 +136,9 @@ export function DivisionRecruit({ game, snap, pid, me }: { game: Game; snap: Sna
       <button class="unit-btn" disabled={!ok} title="Все отряды шаблона ставятся в обучение и соберутся в одну армию; потом она сама пополняется до шаблона"
         onClick={() => game.cmd((m) => ({ type: 'recruitDivision', country: m, province: pid, template: t.id }))}>
         <Icon name="sword" size={16} /><span>Нанять «{t.name}»</span>
-        <span class={'cost' + (ok ? '' : ' neg')}>{fmt(info.gold)}з · {fmt(info.production)}п · {fmt(info.men)} чел.</span>
+        <span class={'cost' + (ok ? '' : ' neg')}>{fmt(info.gold * mul)}з · {fmt(info.production * mul)}п · {fmt(info.men)} чел.</span>
       </button>
+      {noClass && <div class="small neg">{UNIT_CLASS_RU[noClass]}: {branchBlock(noClass, c.gens) ?? 'нет нужного ресурса'} — дивизия нанимается только целиком</div>}
     </div>
   );
 }

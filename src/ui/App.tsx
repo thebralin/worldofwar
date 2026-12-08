@@ -13,6 +13,7 @@ import { UNREST, assimIncome } from '../data/unrest';
 import { RulerWindow } from './Rulers';
 import { FleetPanel, Shipyard } from './Fleet';
 import { Airfield } from './Air';
+import { lastProvTab, onProvTab, setProvTab, type ProvTab } from './provTab';
 import { GOV, ARCHETYPES, RULER, hasPerson } from '../data/rulers';
 import { UNIT_CLASSES, type Army, type CountryState, type Snapshot, type Training } from '../data/types';
 import { Flag, Icon } from './Icons';
@@ -27,7 +28,7 @@ import { COMBAT, MOVE } from '../data/units';
 import { deleteSave, downloadSave, listSaves, readSaveFile, saveTitle } from '../game/saves';
 import { SCENARIOS } from '../data/scenarios';
 import type { SaveGame } from '../data/types';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { ONLINE, ROOM_CODE_RE } from '../net/protocol';
 import { AimBar, ControlsBlock, Minimap, TouchTools } from './Touch';
 import { sound, type SoundSettings } from '../audio/Sound';
@@ -62,7 +63,7 @@ export function App({ game }: { game: Game }) {
       {play && snap && !conf && s.multi.length > 1 && <MultiPanel game={game} snap={snap} ids={s.multi} />}
       {play && army && snap && !conf && <ArmyPanel game={game} army={army} snap={snap} player={player} />}
       {play && fleet && snap && !conf && <FleetPanel game={game} f={fleet} snap={snap} player={player} />}
-      {play && s.selected > 0 && !army && !fleet && snap && <ProvincePanel game={game} id={s.selected} snap={snap} player={player} />}
+      {play && s.selected > 0 && !army && !fleet && snap && <ProvincePanel key={s.selected} game={game} id={s.selected} snap={snap} player={player} />}
       {play && s.orderMode && s.touch && <div class="p order-banner touch-banner">
         <span class="grow">{s.orderMode.kind === 'drawFront' ? 'Участок фронта: проведите пальцем вдоль своей границы (или коснитесь начала и конца)'
           : s.orderMode.kind === 'arrow' ? `Стрелка: ведите пальцем от фронта к цели · ${s.drawPath.length} пров.`
@@ -310,7 +311,7 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
             const why = snap.armies.some((x) => x.province === pid && game.atWar(army.owner, x.owner)) ? 'в провинции армия врага — сначала бой'
               : other ? `провинцию уже занимает ${game.shortName(other.country)}`
               : game.isFriendly(army.owner, ctl) ? `провинцию держит ${game.shortName(ctl)} (союзник) — занимать нечего`
-              : !game.atWar(army.owner, ctl) && own !== army.owner ? `мы не воюем с ${game.shortName(ctl)} — провинцию не занять`
+              : !game.atWar(army.owner, ctl) && own !== army.owner ? `с этой страной (${game.shortName(ctl)}) мы не воюем — провинцию не занять`
               : null;
             return why ? <div class="state bad">Не занимает: {why}</div> : null;
           }
@@ -372,6 +373,7 @@ function AttackForecast({ game, pend }: { game: Game; pend: NonNullable<ReturnTy
 function ProvincePanel({ game, id, snap, player }: { game: Game; id: number; snap: Snapshot; player: string | null }) {
   const [qty, setQty] = useState(1);
   const [tabState, setTabState] = useState<ProvTab>(lastProvTab);
+  useEffect(() => onProvTab(setTabState), []);
   const p = game.province(id);
   if (!p) return null;
   const owner = game.owners.get(id) ?? null;
@@ -390,7 +392,7 @@ function ProvincePanel({ game, id, snap, player }: { game: Game; id: number; sna
   // одной длинной лентой, и панель уезжала за экран. Остальные провинции — без вкладок, как раньше.
   const tabbed = !!(mine && c && isCity && player);
   const tab: ProvTab = tabbed ? tabState : 'info';
-  const pickTab = (t: ProvTab) => { lastProvTab = t; setTabState(t); };
+  const pickTab = (t: ProvTab) => { setProvTab(t); setTabState(t); };
   const myTraining = player ? snap.training.filter((t) => t.province === id && t.country === player).length : 0;
   const bInfo = tabbed ? (() => {
     const have = snap.buildings[id] ?? [];
@@ -518,9 +520,6 @@ function ProvincePanel({ game, id, snap, player }: { game: Game; id: number; sna
   );
 }
 
-/** Вкладки панели своего города; последняя выбранная запоминается до перезагрузки */
-type ProvTab = 'info' | 'build' | 'army';
-let lastProvTab: ProvTab = 'info';
 
 /**
  * Обучение в городе (плейтест 4): под кнопками найма, одинаковые отряды — одной строкой «×N»,

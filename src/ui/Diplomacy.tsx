@@ -4,7 +4,6 @@ import { ERA_ROMAN } from '../data/tech';
 import type { Game } from '../game/Game';
 import { useStore } from '../game/Store';
 import { useEffect, useState } from 'preact/hooks';
-import { GAME_YEAR } from '../data/config';
 import type { DiploAction, Snapshot, Treaty } from '../data/types';
 import { Flag, Icon } from './Icons';
 import { IncomingDeals } from './Deal';
@@ -48,7 +47,7 @@ export function DiplomacyWindow({ game, snap, target }: { game: Game; snap: Snap
     .sort((a, b) => Number(nb.has(b)) - Number(nb.has(a)) || ops[b] - ops[a]);
   const truceLeft = (c: string) => {
     const t = snap.truces.find((x) => (x.a === me && x.b === c) || (x.a === c && x.b === me));
-    return t && t.until > snap.tick ? Math.max(1, Math.ceil((t.until - snap.tick) / GAME_YEAR)) : 0;
+    return t && t.until > snap.tick ? t.until - snap.tick : 0; // тиков; срок — game.ticksToText (по календарю эпохи)
   };
   const incoming = snap.proposals.filter((p) => p.to === me);
   const coalition = snap.coalitions[me] ?? [];
@@ -103,7 +102,7 @@ export function DiplomacyWindow({ game, snap, target }: { game: Game; snap: Snap
                       {r.ourVassal && <span class="tag-ok">вассал</span>}
                       {r.ourOverlord && <span class="tag-n">сюзерен</span>}
                       {r.coalitionVsUs && <span class="tag-war">коал.</span>}
-                      {tl > 0 && <span class="tag-n" title={`Перемирие после войны: ещё ${tl} г. войну объявить нельзя`}>перем.</span>}
+                      {tl > 0 && <span class="tag-n" title={`Перемирие после войны: ещё ≈ ${game.ticksToText(tl)} войну объявить нельзя`}>перем.</span>}
                     </span>
                     <b class="d-op" style={{ color: opColor(ops[c]) }}>{ops[c] > 0 ? '+' : ''}{ops[c]}</b>
                   </button>
@@ -166,8 +165,9 @@ function CountryDetail({ game, snap, me, c, op }: { game: Game; snap: Snapshot; 
       {/* плейтест 7: видно, чей это вассал и чьи вассалы у страны (клик — открыть ту страну) */}
       {overlord && (
         <div class="small">
-          <span class="k">Вассал: </span><CountryLink game={game} c={overlord} me={me} />
-          <span class="k"> — платит ему 25% золота и воюет в его войнах.</span>
+          {overlord === me
+            ? <span class="k">Наш вассал — платит нам 25% золота и воюет в наших войнах.</span>
+            : <><span class="k">Вассал: </span><CountryLink game={game} c={overlord} me={me} /><span class="k"> — платит ему 25% золота и воюет в его войнах.</span></>}
         </div>
       )}
       {vassals.length > 0 && (
@@ -190,9 +190,9 @@ function CountryDetail({ game, snap, me, c, op }: { game: Game; snap: Snapshot; 
           .filter((e) => e !== me && !game.atWar(me, e) && !game.isFriendly(me, e));
         return theirWars.length > 0 && (
           <div class="col gap">
-            <span class="small k">{game.shortName(c)} воюет без нас:</span>
+            <span class="small k">{game.shortName(c)} воюет без нас, противники:</span>
             {theirWars.map((e) => (
-              <div class="row gap"><span class="grow small">против {game.countryNames.get(e)}</span>
+              <div class="row gap"><span class="grow small">{game.countryNames.get(e)}</span>
                 <button class="mini red" onClick={() => game.cmd((m) => ({ type: 'joinWar', country: m, ally: c, enemy: e }))}>Вступить в войну</button></div>
             ))}
           </div>

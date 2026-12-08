@@ -1,7 +1,7 @@
 // Окно «Сделка» (решение 2026-11-20, тема 11): слева даём мы, справа — они, договоры — общие.
 // Оценка приходит из симуляции (sim/deals.ts → previewDeal): «согласится / на грани / откажет» и разбор по пунктам.
 import { useState } from 'preact/hooks';
-import type { Game } from '../game/Game';
+import { yearsWord, type Game } from '../game/Game';
 import { useStore } from '../game/Store';
 import { RESOURCE_ERA, RESOURCE_RU } from '../data/config';
 import type { Deal, DealItem, DealTreaty, Resource, Snapshot } from '../data/types';
@@ -14,9 +14,9 @@ const fmt = (n: number) => Math.round(n).toLocaleString('ru-RU');
 export function itemText(game: Game, it: DealItem): string {
   switch (it.kind) {
     case 'gold': return `${fmt(it.amount)} золота`;
-    case 'goldYearly': return `${fmt(it.amount)} золота в год × ${it.years} лет`;
+    case 'goldYearly': return `${fmt(it.amount)} золота в год, ${it.years} ${yearsWord(it.years)}`;
     case 'province': return game.province(it.province)?.name ?? '?';
-    case 'resource': return `${RESOURCE_RU[it.resource]} на ${it.years} лет`;
+    case 'resource': return `${RESOURCE_RU[it.resource]} на ${it.years} ${yearsWord(it.years)}`;
   }
 }
 
@@ -35,7 +35,7 @@ function Side({ game, snap, deal, side }: { game: Game; snap: Snapshot; deal: De
     && !list.some((x) => x.kind === 'resource' && x.resource === r));
   return (
     <div class="deal-side">
-      <div class="row gap"><Flag cid={cid} color={game.countryColors.get(cid)!} w={22} h={15} /><b>{side === 'give' ? 'Мы даём' : `${game.shortName(cid)} дают`}</b>
+      <div class="row gap"><Flag cid={cid} color={game.countryColors.get(cid)!} w={22} h={15} /><b>{side === 'give' ? 'Мы даём' : 'Они дают'}</b>
         <span class="k small ml-auto">золото {fmt(c.gold)}</span></div>
       <div class="deal-items">
         {list.length === 0 && <div class="k small">ничего</div>}
@@ -49,13 +49,13 @@ function Side({ game, snap, deal, side }: { game: Game; snap: Snapshot; deal: De
       </div>
       <div class="row gap">
         <input class="inp sm" type="number" min={1} value={yearly} onInput={(e) => setYearly(Number((e.target as HTMLInputElement).value))} />
-        <span class="k small">в год ×</span>
+        <span class="k small">в год, лет:</span>
         <input class="inp sm" type="number" min={1} max={30} value={years} onInput={(e) => setYears(Number((e.target as HTMLInputElement).value))} />
         <button class="mini" onClick={() => add({ kind: 'goldYearly', amount: Math.max(1, yearly), years: Math.max(1, Math.min(30, years)) })}>+ ежегодно</button>
       </div>
       {res.length > 0 && (
         <div class="row gap wrap">
-          <span class="k small">Ресурс на {Math.max(1, Math.min(30, years))} лет:</span>
+          <span class="k small">Ресурс на {Math.max(1, Math.min(30, years))} {yearsWord(Math.max(1, Math.min(30, years)))}:</span>
           {res.map((r) => <button class="mini" onClick={() => add({ kind: 'resource', resource: r, years: Math.max(1, Math.min(30, years)) })}>{RESOURCE_RU[r]}</button>)}
         </div>
       )}
@@ -79,13 +79,13 @@ export function DealWindow({ game, snap }: { game: Game; snap: Snapshot }) {
     <div class="modal-bg" onClick={() => game.openModal(null)}>
       <div class="p modal wide" onClick={(e) => e.stopPropagation()}>
         <div class="bar">
-          <span class="row"><Flag cid={deal.to} color={game.countryColors.get(deal.to)!} w={24} h={16} /><span class="h">Сделка с {game.countryNames.get(deal.to)}</span></span>
+          <span class="row"><Flag cid={deal.to} color={game.countryColors.get(deal.to)!} w={24} h={16} /><span class="h">Сделка: {game.countryNames.get(deal.to)}</span></span>
           <button class="x" aria-label="Закрыть" onClick={() => game.openModal(null)}><Icon name="close" size={14} /></button>
         </div>
         <div class="body">
           {s.touch && (
             <div class="row gap deal-steps">
-              {['1 · Мы даём', '2 · Договоры', `3 · ${game.shortName(deal.to)} дают`].map((t, i) => <button class={'mini' + (step === i ? ' on' : '')} onClick={() => setStep(i)}>{t}</button>)}
+              {['1 · Мы даём', '2 · Договоры', '3 · Они дают'].map((t, i) => <button class={'mini' + (step === i ? ' on' : '')} onClick={() => setStep(i)}>{t}</button>)}
               {step < 2 && <button class="mini ml-auto" onClick={() => setStep(step + 1)}>Далее ›</button>}
             </div>
           )}

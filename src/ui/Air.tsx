@@ -61,7 +61,7 @@ function WingRow({ game, w, snap, me }: { game: Game; w: AirWing; snap: Snapshot
   const fields = Object.entries(snap.buildings).filter(([p, l]) => l.includes('airfield') && game.controller(Number(p)) === me && Number(p) !== w.base).map(([p]) => Number(p));
   const pn = (p: number) => game.province(p)?.name ?? '?';
   return (
-    <div class="wing">
+    <div class="wing" data-wing={w.id}>
       <div class="urow small" title={`Радиус ${st.radius}. Атака ${st.attack}, защита ${st.defense}. Содержание ${st.upkeep}/год`}>
         <Icon name="plane" size={14} /><span class="grow">{w.name} · {st.name}</span>
         <b class={'num' + (w.str < 0.4 ? ' neg' : '')}>{Math.round(w.str * 100)}%</b>
