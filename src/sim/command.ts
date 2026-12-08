@@ -520,6 +520,9 @@ function consolidate(sim: Simulation, k: Corps, armies: Army[]): Army[] {
   const sorted = [...armies].sort((x, y) => totalMen(y) - totalMen(x) || x.id - y.id);
   let anchors = sorted.filter((a) => totalMen(a) >= CORPS.minStack);
   if (!anchors.length) anchors = sorted.slice(0, 1);
+  // якорь стоит: старый приказ «идти на соединение» к армии своего корпуса снимается — иначе якорь и мелкая армия
+  // шли друг к другу, менялись местами каждые 12 тиков и сбрасывали осады (обкатка, раунд 7)
+  for (const a of anchors) if (a.joinTo && k.armies.includes(a.joinTo)) a.joinTo = undefined;
   const joining = new Set<number>();
   for (const a of sorted) {
     if (anchors.includes(a)) continue;
