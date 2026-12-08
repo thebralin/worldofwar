@@ -140,7 +140,9 @@ function checkInvariants() {
   for (const a of sim.armies.values()) {
     const s = armyStill.get(a.id);
     const l = armyLast.get(a.id);
-    if (!s || s.prov !== a.province || !a.path.length || a.inBattle || (l && l.battleAt > s.since)) armyStill.set(a.id, { prov: a.province, since: sim.tick });
+    // ИИ ждёт перед провинцией, где враг больше чем вдвое сильнее (Simulation.aiBalks), — это не застревание
+    const blocked = a.path.length > 0 && sim.armiesAt(a.path[0]).some((o) => sim.atWar(o.owner, a.owner));
+    if (!s || s.prov !== a.province || !a.path.length || a.inBattle || blocked || (l && l.battleAt > s.since)) armyStill.set(a.id, { prov: a.province, since: sim.tick });
     else if (sim.tick - s.since > 96) {
       // ходила и вернулась без единого боя — «туда-сюда» (сбивает осады); не ходила вовсе — стоит
       const kind = l && l.movedAt > s.since ? 'армия ходит туда-сюда 2+ года без боёв' : 'армия с маршрутом стоит 2+ года';
@@ -153,7 +155,9 @@ function checkInvariants() {
     const s = siegeStill.get(pid);
     if (!s || s.progress !== sg.progress) siegeStill.set(pid, { progress: sg.progress, since: sim.tick });
     // армия фронтового корпуса на ничейной земле — это держание линии, а не застревание
-    else if (sim.tick - s.since > 96 && sg.note && sim.armiesAt(pid).some((a) => corpsOf(sim, a.id))) s.since = sim.tick;
+    // (отсчёт сбрасывается на каждой проверке, пока там армия корпуса: иначе после мира, когда корпус распущен,
+    // проверка срабатывала по старой метке — армия уже уходила)
+    else if (sg.note && sim.armiesAt(pid).some((a) => corpsOf(sim, a.id))) s.since = sim.tick;
     else if (sim.tick - s.since > 96) { issue('осада без прогресса 2+ года', `${sg.country} в ${sim.prov(pid).name}${sg.note ? ` (${sg.note})` : ''}`); s.since = sim.tick; }
   }
   for (const pid of siegeStill.keys()) if (!sim.sieges.has(pid)) siegeStill.delete(pid);

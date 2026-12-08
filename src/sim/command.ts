@@ -522,7 +522,9 @@ function mopUp(sim: Simulation, k: Corps, armies: Army[], enemy: string, all: bo
   // 2) наша (и союзная) земля, занятая врагом, без его армий — освободить ближайшей армией
   for (const [p, ctl] of [...sim.controllers].sort((x, y) => x[0] - y[0])) {
     if (!avail.length) break;
-    if (ctl !== enemy || !side.has(sim.owners.get(p) ?? '') || foesAt.has(p) || !near(p)) continue;
+    // армии любого врага в провинции (не только врага этого фронта) — освобождать не идём (обкатка: армию в 3000
+    // слали «освобождать» провинцию, где стояли 45 тыс. другого врага, — раз в 4 тика, годами)
+    if (ctl !== enemy || !side.has(sim.owners.get(p) ?? '') || foesAt.has(p) || !near(p) || hostileArmies(sim, k.owner, p).length) continue;
     if (armies.some((a) => a.province === p || a.path[a.path.length - 1] === p)) continue;
     avail.sort((x, y) => dist(sim, x.province, p) - dist(sim, y.province, p) || x.id - y.id);
     const a = avail[0];
@@ -544,7 +546,10 @@ const fit = (a: Army) => a.morale >= CORPS.minAttackMorale;
 function consolidate(sim: Simulation, k: Corps, armies: Army[]): Army[] {
   const byProv = new Map<number, Army[]>();
   for (const a of armies) if (free(sim, a)) { const l = byProv.get(a.province) ?? []; l.push(a); byProv.set(a.province, l); }
-  for (const [, l] of [...byProv].sort((x, y) => x[0] - y[0])) if (l.length > 1) sim.mergeList(l);
+  // не сливать то, что ИИ тут же разделит обратно (ai.ts: армия больше снабжения ×1,5 делится пополам) —
+  // обкатка: 45 тыс. в провинции со снабжением 9 тыс. делились и сливались каждые несколько тиков
+  const tooBig = (l: Army[]) => { const men = l.reduce((t, a) => t + totalMen(a), 0); const sup = l.find((a) => a.supply !== undefined)?.supply; return sup !== undefined && men >= 2 * CORPS.minStack && men > sup * 1.5; };
+  for (const [, l] of [...byProv].sort((x, y) => x[0] - y[0])) if (l.length > 1 && !tooBig(l)) sim.mergeList(l);
   // после слияния — заново все живые армии корпуса, кроме собирающегося пополнения
   armies = k.armies.map((id) => sim.armies.get(id)).filter((a): a is Army => !!a && !mustering(sim, k, a));
   // плейтест 5: якоря — армии от CORPS.minStack (нет таких — самая большая); всё мельче идёт к ближайшему якорю

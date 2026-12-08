@@ -40,5 +40,13 @@ export function reload(sim: Simulation): Simulation {
 export function sameAfterReload(sim: Simulation, ticks = 48 * 10): boolean {
   const b = reload(sim);
   for (let i = 0; i < ticks; i++) { sim.step(); b.step(); sim.events = []; b.events = []; }
-  return JSON.stringify(sim.toSave()) === JSON.stringify(b.toSave());
+  return stable(sim.toSave()) === stable(b.toSave());
+}
+
+/** JSON без учёта порядка ключей и полей undefined: порядок ключей объекта в сохранении ни на что не влияет
+ *  (обкатка 2026-12-08: у армии `joinTo` и `river` ставились в разном порядке — тест падал, состояние то же) */
+export function stable(v: unknown): string {
+  if (Array.isArray(v)) return '[' + v.map(stable).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).filter((k) => (v as Record<string, unknown>)[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + stable((v as Record<string, unknown>)[k])).join(',') + '}';
+  return JSON.stringify(v);
 }
