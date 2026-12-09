@@ -27,7 +27,7 @@ const count = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).length :
 console.log(`партия ${scenarioId}, ${yearsArg} лет: армий ${count('armies')}, флотов ${count('fleets')}, авиакрыльев ${count('airWings')}, корпусов ${count('corps')}, войн ${count('wars')}, боёв ${count('battles')}, осад ${count('sieges')}, сделок ${count('payments')}+${count('leases')}, шаблонов ${count('templates')}`);
 
 // обязательные с первой версии (их нет смысла убирать); во вложенных — поля, которые у объекта были с его появления
-// (проверено 2026-12-09: exp, zone, gen крыла, order корпуса, traits правителя)
+// (проверено 2026-12-09: exp, zone, gen крыла, order корпуса, traits правителя; unit найма и focus наследника — с первой версии)
 const CORE = new Set(['tick', 'speed', 'era', 'rng', 'owners', 'controllers', 'capitals', 'countries', 'armies', 'battles', 'sieges', 'wars', 'training', 'cities', 'pendingPeace', 'ids', 'armyCounter']);
 
 let fails = 0, checks = 0;
@@ -72,7 +72,7 @@ const NESTED: [string, string, string[]][] = [
   ['wars', 'война', ['a', 'b']],
   ['battles', 'бой', ['id', 'province', 'attackers', 'defenders']],
   ['sieges', 'осада', ['province', 'country', 'progress']],
-  ['training', 'найм', ['id', 'country', 'province']],
+  ['training', 'найм', ['id', 'country', 'province', 'unit']],
   ['templates', 'шаблон', ['id', 'owner', 'name', 'units']],
 ];
 for (const [key, name, req] of NESTED) {
@@ -92,7 +92,7 @@ for (const [key, name, req] of NESTED) {
 for (const sub of ['ruler', 'heir'] as const) {
   const c = (d.countries as Record<string, unknown>[]).find((x) => x[sub]) as Record<string, Record<string, unknown>> | undefined;
   if (!c) continue;
-  const fields = Object.keys(c[sub]).filter((f) => !['name', 'age', 'archetype', 'traits'].includes(f));
+  const fields = Object.keys(c[sub]).filter((f) => !['name', 'age', 'archetype', 'traits', 'focus'].includes(f));
   console.log(`${sub === 'ruler' ? 'правитель' : 'наследник'}: ${fields.length} полей`);
   for (const f of fields) {
     const s = JSON.parse(JSON.stringify(full)) as SaveGame;
