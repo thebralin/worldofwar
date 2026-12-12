@@ -709,12 +709,12 @@ function HoverTip({ game, id }: { game: Game; id: number }) {
 }
 
 /** Короткие сообщения справа внизу; у кого есть место на карте — клик показывает его (плейтест 5) */
-function Toasts({ game, toasts }: { game: Game; toasts: { id: number; text: string; tone: string; province?: number }[] }) {
+function Toasts({ game, toasts }: { game: Game; toasts: { id: number; text: string; tone: string; province?: number; n?: number }[] }) {
   return (
     <div class="toasts">
       {toasts.map((t) => (
         <div key={t.id} class={'p toast ' + t.tone + (t.province ? ' click' : '')} title={t.province ? 'Показать на карте' : undefined}
-          onClick={t.province ? () => game.showOnMap(t.province!) : undefined}>{t.text}</div>
+          onClick={t.province ? () => game.showOnMap(t.province!) : undefined}>{t.text}{(t.n ?? 1) > 1 && <b class="toast-n"> ×{t.n}</b>}</div>
       ))}
     </div>
   );
@@ -732,7 +732,8 @@ function Notices({ game }: { game: Game }) {
         {list.length > 1 && <button class="mini" onClick={() => { for (const n of list) game.closeNotice(n.id); }}>Закрыть все</button>}
         <CollapseBtn game={game} k="notices" />
       </div>
-      {!folded && list.map((n) => (
+      {!folded && list.length > 3 && <div class="p notice-more small k">…и ещё {list.length - 3} раньше — «Закрыть все» или по одному</div>}
+      {!folded && list.slice(-3).map((n) => (
         <div key={n.id} class={'p notice ' + n.tone}>
           {n.flag && <Flag cid={n.flag} color={game.countryColors.get(n.flag) ?? '#888'} w={24} h={16} />}
           {/* клик по тексту — показать место на карте (плейтест 5) */}
@@ -1119,6 +1120,11 @@ function GameMenu({ game, snap }: { game: Game; snap: Snapshot }) {
             {[1, 1.2, 1.4, 1.6].map((v) => <button class={'mini' + (Math.abs(s.uiScale - v) < 0.01 ? ' on' : '')} onClick={() => game.setUiScale(v)}>{Math.round(v * 100)}%</button>)}
           </div>
           {fitScale(s.uiScale) < s.uiScale && <div class="k small">Окно небольшое — сейчас {Math.round(fitScale(s.uiScale) * 100)}%, чтобы панели помещались.</div>}
+          <div class="k small">Модели на карте</div>
+          <div class="row gap">
+            <button class={'mini' + (s.models ? ' on' : '')} onClick={() => game.setModels(true)}>Показывать</button>
+            <button class={'mini' + (!s.models ? ' on' : '')} onClick={() => game.setModels(false)}>Только плашки</button>
+          </div>
           <div class="sep" />
           <ControlsBlock game={game} />
           <div class="sep" />

@@ -220,7 +220,8 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
       <div class="sb-body">
         {snap.countries[me]?.techs.includes('nuclear') && <NukeBlock game={game} snap={snap} />}
         <button class="sb-idle" title="По очереди выбирает армии без дела (не в корпусе) и показывает их на карте" onClick={() => game.nextIdle()}>Следующая свободная армия ›</button>
-        {corpsList.length === 0 && <div class="k small sb-pad">Корпусов нет. Выделите армии ({game.store.get().touch ? '«Рамка» или «+ в группу»' : 'Shift+рамка'}) и нажмите «Создать корпус».</div>}
+        {/* разгрузка (2026-12-12): подсказка про корпуса — только когда армий уже много */}
+        {corpsList.length === 0 && loose.length >= 3 && <div class="k small sb-pad">Много армий? Объедините в корпус: {game.store.get().touch ? '«Рамка»' : 'Shift+рамка'} → «Создать корпус».</div>}
         {corpsList.map((k) => {
           const list = k.armies.map((id) => byId.get(id)).filter((a): a is Army => !!a);
           const total = list.reduce((t, a) => t + men(a), 0);

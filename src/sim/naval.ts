@@ -8,6 +8,7 @@ import { totalMen } from './battle';
 import { findPath } from './path';
 import type { Simulation } from './Simulation';
 import * as diplo from './diplomacy';
+import { invulnerable } from './difficulty';
 
 export const isSea = (sim: Simulation, id: number) => id > sim.map.landCount;
 const seaNeighbors = (sim: Simulation, id: number) => sim.prov(id).neighbors.filter((n) => isSea(sim, n));
@@ -112,6 +113,7 @@ function runShipyards(sim: Simulation) {
   const keep = [];
   for (const t of sim.shipTraining) {
     if (sim.owners.get(t.province) !== t.country || sim.controllers.has(t.province)) continue; // верфь захвачена
+    if (invulnerable(sim, t.country)) t.left = 1; // песочница: верфь строит сразу
     if (--t.left > 0) { keep.push(t); continue; }
     const here = [...sim.fleets.values()].find((f) => f.owner === t.country && f.zone === t.province && !f.path.length && !f.inBattle);
     const k = t.cls ?? 'line';

@@ -3,6 +3,31 @@ import { UNIT_CLASSES, type AirWing, type Army, type Battle, type Corps, type Fl
 import { drawFlag, flagDesign } from '../ui/flags';
 import { PER_UNIT, UNIT_ICON, perClass, sumMen } from '../data/units';
 import { sumShips } from '../data/ships';
+import { Models } from './Models';
+import type { ModelId } from './modelAtlas';
+
+const INF_LIKE: UnitClass[] = ['inf', 'pike', 'archer', 'mountain', 'para'];
+/** Модель армии (ночь на 12-е): по главному роду войск и его поколению; второе — орудие поддержки, если его заметно */
+export function armyModels(a: Army): { main: ModelId; support: ModelId | null } {
+  let inf = 0, cav = 0, rng = 0, ig = 0;
+  for (const c of INF_LIKE) { const m = a.men[c] ?? 0; inf += m; ig = Math.max(ig, m > 0 ? a.gen?.[c] ?? 1 : 0); }
+  cav = a.men.cav ?? 0; rng = a.men.ranged ?? 0;
+  const g = (c: UnitClass) => Math.round(a.gen?.[c] ?? 1);
+  const gun: ModelId = Math.max(g('ranged'), Math.round(ig)) <= 2 ? 'catapult' : 'cannon'; // в 1914 у малых стран старое поколение орудий — не катапульта же
+  const total = inf + cav + rng || 1;
+  let main: ModelId;
+  if (cav > inf && cav >= rng) main = g('cav') <= 4 ? 'cavalry' : 'tank';
+  else if (rng > inf && rng > cav) main = gun;
+  else { const k = Math.round(ig || 1); main = k <= 2 ? 'soldier_ancient' : k <= 4 ? 'soldier_musket' : 'soldier_modern'; }
+  const support = main !== gun && rng / total >= 0.12 ? gun : null;
+  return { main, support };
+}
+export function fleetModel(f: Fleet): ModelId {
+  let g = 1;
+  for (const [c, n] of Object.entries(f.ships)) if (n > 0) g = Math.max(g, (f.gen as Record<string, number>)[c] ?? 1);
+  g = Math.round(g);
+  return g <= 2 ? 'galley' : g === 3 ? 'sailship' : 'warship';
+}
 
 // Иконки классов войск (те же контуры, что в интерфейсе), рисуются на плашке армии
 // по имени иконки ветки (BRANCHES[ветка].icon)
@@ -77,20 +102,32 @@ export interface ArmyDrawOpts {
   ghosts: Army[];
   /** рисуемый участок фронта или стрелка (провинции по порядку) */
   drawPath: { kind: 'drawFront' | 'arrow'; path: number[] } | null;
+  /** 3D-модели на карте (настройка «Модели на карте», по умолчанию — да) */
+  models?: boolean;
+  /** столица → страна (цвет замка) */
+  capitalOf?: Map<number, string>;
 }
 
 /** Города, армии, пути, бои и осады поверх карты (стиль D). */
 export class ArmyLayer {
   hits: HitRect[] = [];
+  /** модели карты (атлас грузится асинхронно; пока не загружен — всё как раньше) */
+  readonly models = new Models();
 
   constructor(private provinces: ProvinceDef[], private mapW: number) {}
+
+  /** Модели видны: включены, атлас загружен и карта не слишком отдалена */
+  private useModels(cam: Camera, o: ArmyDrawOpts) { return o.models !== false && this.models.ready && cam.zoom >= 0.45; }
+  /** Масштаб модели от приближения: издалека — мельче, вблизи — чуть крупнее */
+  private modelK(cam: Camera) { return Math.min(1.15, Math.max(0.7, 0.55 + cam.zoom * 0.3)); }
 
   draw(ctx: CanvasRenderingContext2D, cam: Camera, st: ArmyDrawState, o: ArmyDrawOpts) {
     this.hits = [];
     const S = o.scale;
     const compact = cam.zoom < 0.45;
 
-    this.drawCities(ctx, cam, st, o.capitals, S);
+    const useModels = this.useModels(cam, o), mk = this.modelK(cam), now = performance.now();
+    this.drawCities(ctx, cam, st, o.capitals, S, useModels ? o : null);
     if (st.fallout) this.drawFallout(ctx, cam, st.fallout, S);
     if (st.airWings?.length || (st.bombed && Object.keys(st.bombed).length)) this.drawAir(ctx, cam, st, o, S);
     this.drawSettle(ctx, cam, o);
@@ -99,6 +136,10 @@ export class ArmyLayer {
     // позиции армий
     const stack = new Map<number, number>();
     const pos = new Map<number, [number, number]>();
+    /** армии, над плашкой которых рисуется модель: идущие и верхние в стопке */
+    const modelTop = new Set<number>();
+    /** куда смотрит модель: смещение к следующей провинции пути */
+    const heading = new Map<number, [number, number]>();
     for (const a of st.armies) {
       const p = this.provinces[a.province - 1];
       let x = p.x, y = p.y;
@@ -108,8 +149,10 @@ export class ArmyLayer {
         const n = this.provinces[a.path[0] - 1];
         let dx = n.x - p.x; dx -= Math.round(dx / this.mapW) * this.mapW;
         x += dx * prog; y += (n.y - p.y) * prog;
+        modelTop.add(a.id); heading.set(a.id, [dx, n.y - p.y]);
       } else {
         const k = stack.get(a.province) ?? 0;
+        if (!k) modelTop.add(a.id);
         stack.set(a.province, k + 1);
         y += (k * 26 * S) / cam.zoom;
       }
@@ -165,7 +208,7 @@ export class ArmyLayer {
     for (const s of st.sieges) {
       const p = this.provinces[s.province - 1];
       const [sx, sy] = cam.mapToScreen(p.x, p.y);
-      const r = 10 * S, cy = sy - 26 * S;
+      const r = 10 * S, cy = sy - (useModels ? 58 * mk + 14 : 26) * S;
       ctx.save();
       ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 5 * S;
       ctx.beginPath(); ctx.arc(sx, cy, r, 0, Math.PI * 2); ctx.stroke();
@@ -189,6 +232,30 @@ export class ArmyLayer {
         ctx.fillStyle = '#fff'; ctx.fillText('?', sx, sy + 0.5);
       }
       ctx.restore();
+    }
+
+    // модели армий: стоят на плашке; идущие — покачиваются в шаг, в бою — дрожат
+    if (useModels) {
+      const order = st.armies.filter((a) => modelTop.has(a.id)).map((a) => ({ a, sp: cam.mapToScreen(...pos.get(a.id)!) }))
+        .sort((u, v) => u.sp[1] - v.sp[1]);
+      // плашки всех армий на экране (примерно): модель, которая закрыла бы чужую плашку, не рисуется — в тесноте
+      // (Европа 1914, стопки у границы) остаются только плашки (разгрузка, просьба владельца 2026-12-12)
+      const chips = st.armies.map((a) => { const [x, y] = cam.mapToScreen(...pos.get(a.id)!); return { id: a.id, x, y }; });
+      for (const { a, sp: [sx, sy] } of order) {
+        if (sx < -80 || sx > cam.screenW + 80 || sy < -20 || sy > cam.screenH + 120) continue;
+        const mh = Models.size('soldier_ancient', S) * mk * 0.72, mw = mh * 0.6;
+        if (chips.some((c) => c.id !== a.id && Math.abs(c.x - sx) < mw + 45 * S && c.y < sy - 4 * S && c.y > sy - 11 * S - mh - 11 * S)) continue;
+        const col = o.colors.get(a.owner) ?? '#888';
+        const hd = heading.get(a.id);
+        const dir = hd ? Models.dir(hd[0], hd[1]) : a.owner === o.player ? 7 : 5;
+        const walk = !!hd && o.elapsedTicks > 0;
+        const bob = walk ? Math.abs(Math.sin(now / 140 + a.id)) * 2.5 * S : 0;
+        const shake = a.inBattle ? Math.sin(now / 45 + a.id) * 1.2 * S : 0;
+        const gy = sy - 11 * S - 1;
+        const { main, support } = armyModels(a);
+        if (support) this.models.draw(ctx, support, dir, col, sx - 17 * S * mk + shake, gy - 6 * S, S, mk * 0.55, bob * 0.5);
+        this.models.draw(ctx, main, dir, col, sx + (support ? 6 * S * mk : 0) + shake, gy, S, mk, bob);
+      }
     }
 
     // плашки армий
@@ -256,14 +323,14 @@ export class ArmyLayer {
     }
     ctx.restore();
 
-    this.drawFleets(ctx, cam, st.fleets, o, compact);
+    this.drawFleets(ctx, cam, st.fleets, o, compact, useModels ? mk : 0);
 
     // бои — скрещённые мечи (морские — в зоне флота)
     const seaFights = [...new Set(st.fleets.filter((f) => f.inBattle).map((f) => f.zone))];
     for (const b of [...st.battles.map((x) => x.province), ...seaFights].map((province) => ({ province }))) {
       const p = this.provinces[b.province - 1];
       const [sx, sy] = cam.mapToScreen(p.x, p.y);
-      const y = sy - 30 * S, r = 12 * S;
+      const y = sy - (useModels ? 58 * mk + 16 : 30) * S, r = 12 * S;
       ctx.save();
       ctx.fillStyle = 'rgba(143,47,41,0.95)'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(sx, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -432,19 +499,23 @@ export class ArmyLayer {
   }
 
   /** Флоты: плашка с кораблём и числом эскадр, на борту — человечек и тысячи солдат. В hits id флота со знаком минус. */
-  private drawFleets(ctx: CanvasRenderingContext2D, cam: Camera, fleets: Fleet[], o: ArmyDrawOpts, compact: boolean) {
+  private drawFleets(ctx: CanvasRenderingContext2D, cam: Camera, fleets: Fleet[], o: ArmyDrawOpts, compact: boolean, mk = 0) {
     const S = o.scale;
     const stack = new Map<number, number>();
     const pos = new Map<number, [number, number]>();
+    const heading = new Map<number, [number, number]>();
+    const top = new Set<number>();
     for (const f of fleets) {
       let [x, y] = this.fleetSpot(f.zone);
       if (f.path.length && !f.inBattle) {
         const prog = Math.min(0.97, f.progress + o.elapsedTicks / Math.max(1, f.stepTicks));
         const [nx, ny] = this.fleetSpot(f.path[0]);
         let dx = nx - x; dx -= Math.round(dx / this.mapW) * this.mapW;
+        heading.set(f.id, [dx, ny - y]); top.add(f.id);
         x += dx * prog; y += (ny - y) * prog;
       } else {
         const k = stack.get(f.zone) ?? 0;
+        if (!k) top.add(f.id);
         stack.set(f.zone, k + 1);
         y -= (k * 26 * S) / cam.zoom;
       }
@@ -464,6 +535,18 @@ export class ArmyLayer {
       ctx.setLineDash([7 * S, 5 * S]);
       ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
       ctx.restore();
+    }
+    // модели кораблей: над плашкой, на ходу — качаются на волне
+    if (mk && !compact) {
+      const now = performance.now();
+      for (const f of fleets) {
+        if (!top.has(f.id)) continue;
+        const [sx, sy] = cam.mapToScreen(...pos.get(f.id)!);
+        if (sx < -80 || sx > cam.screenW + 80 || sy < -20 || sy > cam.screenH + 120) continue;
+        const hd = heading.get(f.id);
+        const bob = hd && o.elapsedTicks > 0 ? (1 + Math.sin(now / 320 + f.id)) * 1.5 * S : 0;
+        this.models.draw(ctx, fleetModel(f), hd ? Models.dir(hd[0], hd[1]) : 5, o.colors.get(f.owner) ?? '#888', sx, sy - 11 * S, S, mk * 0.95, bob);
+      }
     }
     ctx.save();
     const fs = Math.round(13 * S);
@@ -545,6 +628,7 @@ export class ArmyLayer {
       if (x < -60 || x > cam.screenW + 60 || y < -30 || y > cam.screenH + 30) continue;
       const t = String(b.n), iconS = 13 * S, h = Math.round(18 * S), w = Math.round(iconS + 8 * S + ctx.measureText(t).width);
       const rel = o.relation(b.owner);
+      if (this.useModels(cam, o)) this.models.draw(ctx, 'plane', 1, o.colors.get(b.owner) ?? '#888', x + w / 2, y - 2 * S, S, 0.75 * this.modelK(cam));
       ctx.fillStyle = 'rgba(20,24,34,0.92)'; ctx.fillRect(x, y, w, h);
       ctx.fillStyle = o.colors.get(b.owner) ?? '#888'; ctx.fillRect(x, y, 3 * S, h);
       ctx.strokeStyle = rel === 'own' ? '#8cd3ff' : rel === 'enemy' ? '#ff4d40' : '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
@@ -556,7 +640,7 @@ export class ArmyLayer {
   }
 
   /** Значки городов (квадрат, размер — по уровню) и столиц (звезда), закладки новых городов, при приближении — названия */
-  private drawCities(ctx: CanvasRenderingContext2D, cam: Camera, st: ArmyDrawState, capitals: Set<number>, S: number) {
+  private drawCities(ctx: CanvasRenderingContext2D, cam: Camera, st: ArmyDrawState, capitals: Set<number>, S: number, mo: ArmyDrawOpts | null = null) {
     if (cam.zoom < 0.5) {
       // издалека города не видны, а столицы — да (просьба владельца 2026-12-12: «столица не отмечается»)
       for (const pid of capitals) {
@@ -588,7 +672,13 @@ export class ArmyLayer {
       const sy = sy0 + 14 * S; // чуть ниже центра, чтобы не прятаться под армией
       if (sx < -40 || sx > cam.screenW + 40 || sy < -40 || sy > cam.screenH + 40) continue;
       const lvl = st.cityLevels[pid] ?? 1;
-      if (capitals.has(pid)) {
+      const castle = !!mo && capitals.has(pid);
+      if (castle) {
+        // столица вблизи — замок цвета страны (модель), со звёздочкой сбоку
+        const owner = mo!.capitalOf?.get(pid);
+        this.models.draw(ctx, 'castle', 6, (owner && mo!.colors.get(owner)) || '#bbb', sx, sy + 20 * S, S, 0.62 * this.modelK(cam));
+        this.star(ctx, sx + 15 * S, sy + 14 * S, 5 * S);
+      } else if (capitals.has(pid)) {
         // столица: крупная звезда на тёмном круге, ниже плашки армии (раньше её закрывала армия в столице)
         this.star(ctx, sx, sy + 6 * S, (6.5 + 0.5 * lvl) * S);
       } else {
@@ -600,7 +690,7 @@ export class ArmyLayer {
       }
       if (showNames) {
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-        const ny = sy + (capitals.has(pid) ? 17 : 8) * S;
+        const ny = sy + (castle ? 24 : capitals.has(pid) ? 17 : 8) * S;
         ctx.strokeText(p.name, sx, ny);
         ctx.fillStyle = '#f5f1e6';
         ctx.fillText(p.name, sx, ny);

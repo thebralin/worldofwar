@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">World of War</string>
+    <string name="title_activity_main">World of War</string>
+    <string name="package_name">kz.bralin.worldofwar</string>
+    <string name="custom_url_scheme">kz.bralin.worldofwar</string>
+</resources>

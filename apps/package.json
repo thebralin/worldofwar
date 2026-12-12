@@ -1,0 +1,34 @@
+{
+  "name": "world-of-war-apps",
+  "version": "0.1.0",
+  "private": true,
+  "description": "World of War — приложения для ПК (Electron) и Android (Capacitor): окно с онлайн-версией war.bralin.kz",
+  "author": "Bekzat Bralin",
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "desktop": "electron .",
+    "dist:linux": "electron-builder --linux",
+    "dist:win": "electron-builder --win",
+    "android": "npx cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.2",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2"
+  },
+  "build": {
+    "appId": "kz.bralin.worldofwar",
+    "productName": "World of War",
+    "executableName": "world-of-war",
+    "artifactName": "WorldOfWar-${os}-${arch}.${ext}",
+    "directories": { "output": "release", "buildResources": "desktop/res" },
+    "files": ["desktop/**", "www/**", "package.json", "!node_modules/**"],
+    "linux": { "target": ["AppImage"], "category": "Game", "icon": "desktop/res/icon.png", "synopsis": "Глобальная стратегия" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "desktop/res/icon.ico" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "shortcutName": "World of War" }
+  }
+}

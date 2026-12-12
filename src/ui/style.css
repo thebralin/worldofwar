@@ -643,3 +643,7 @@ html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: 
 .sb-nuke { display: flex; align-items: center; gap: 6px; padding: 5px 8px; margin-bottom: 4px; background: rgba(255, 77, 64, 0.08); border: 1px solid rgba(255, 77, 64, 0.35); }
 .nuke-ic { display: flex; }
 .order-banner.nuke-banner { border-color: #ff4d40; color: #ffd0cc; }
+
+/* разгрузка интерфейса (2026-12-12) */
+.toast-n { color: var(--accent); }
+.notice-more { padding: 4px 10px; pointer-events: auto; }

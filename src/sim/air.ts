@@ -5,6 +5,7 @@ import { BRANCHES } from '../data/units';
 import { UNIT_CLASSES } from '../data/types';
 import type { AirWing, Army, Battle } from '../data/types';
 import type { Simulation } from './Simulation';
+import { invulnerable } from './difficulty';
 
 export const AIRFIELD = 'airfield';
 
@@ -76,6 +77,7 @@ function runAirfields(sim: Simulation) {
       sim.events.push({ kind: 'cannotRecruit', owner: t.country, reason: `аэродром потерян — обучение эскадрильи прервано (${sim.prov(t.province).name})` });
       continue;
     }
+    if (invulnerable(sim, t.country)) t.left = 1; // песочница: аэродром обучает сразу
     if (--t.left > 0) { keep.push(t); continue; }
     createWing(sim, t.country, t.province, t.gen);
     sim.events.push({ kind: 'airBuilt', owner: t.country, province: t.province });

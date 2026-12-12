@@ -32,10 +32,10 @@ def reset():
     w = sc.world or bpy.data.worlds.new('World'); sc.world = w
     w.use_nodes = True
     bg = next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND')
-    bg.inputs[0].default_value = (0.75, 0.78, 0.85, 1); bg.inputs[1].default_value = 0.9
+    bg.inputs[0].default_value = (0.75, 0.78, 0.85, 1); bg.inputs[1].default_value = 0.45
     # солнце сверху-слева (как свет на карте)
     sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
-    sun.data.energy = 3.2; sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))
+    sun.data.energy = 2.6; sun.rotation_euler = (math.radians(40), math.radians(-25), math.radians(-35))
     sc.collection.objects.link(sun)
     cam = bpy.data.objects.new('Cam', bpy.data.cameras.new('Cam'))
     cam.data.type = 'ORTHO'
@@ -84,20 +84,33 @@ def part(kind, loc=(0, 0, 0), scale=(1, 1, 1), rot=(0, 0, 0), m=None, verts=8, p
     bpy.ops.object.shade_flat()
     return o
 
-def frame(cam, margin=1.08):
-    """Камера: смотрит с юга под ELEV, ортомасштаб — чтобы модель влезала при любом повороте"""
+def frame(cam, margin=1.04):
+    """Камера смотрит с юга под ELEV. Кадр — впритык по всем 8 поворотам; по горизонтали центр — ось модели
+    (точка опоры). Возвращает якорь: где на картинке (доли 0..1) стоит основание модели."""
     objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
-    pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
-    rxy = max(math.hypot(p.x, p.y) for p in pts)
-    zmin = min(p.z for p in pts); zmax = max(p.z for p in pts)
-    # проекция на экран: горизонталь — rxy, вертикаль — rxy*sin(elev) + высота*cos(elev)
-    hv = rxy * math.sin(ELEV) + (zmax - zmin) * math.cos(ELEV)
-    cam.data.ortho_scale = max(2 * rxy, 2 * hv) * margin
-    zc = (zmin + zmax) / 2
+    se, ce = math.sin(ELEV), math.cos(ELEV)
+    xm = 0; umin = 1e9; umax = -1e9
+    base = ROOT.rotation_euler.z
+    for i in range(DIRS):
+        ROOT.rotation_euler.z = base + i * 2 * math.pi / DIRS
+        bpy.context.view_layer.update()
+        for o in objs:
+            for c in o.bound_box:
+                p = o.matrix_world @ Vector(c)
+                xm = max(xm, abs(p.x)); u = p.y * se + p.z * ce
+                umin = min(umin, u); umax = max(umax, u)
+    ROOT.rotation_euler.z = base; bpy.context.view_layer.update()
+    scale = max(2 * xm, umax - umin) * margin
+    cam.data.ortho_scale = scale
+    uc = (umin + umax) / 2
+    # центр кадра — точка (0, y, z) с p.y*se + p.z*ce = uc на луче камеры через ось модели
     d = 30
-    cam.location = (0, -d * math.cos(ELEV), zc + d * math.sin(ELEV))
+    cy, cz = uc * se, uc * ce  # точка на оси «вверх» камеры
+    cam.location = (0, cy - d * ce, cz + d * se)
     cam.rotation_euler = (math.pi / 2 - ELEV, 0, 0)
-    return {'scale': cam.data.ortho_scale, 'zmin': zmin, 'zmax': zmax, 'rxy': rxy}
+    # основание модели (0,0,0) на картинке: u=0 → сверху вниз
+    ay = 0.5 + uc / scale
+    return {'scale': round(scale, 3), 'anchorY': round(ay, 4)}
 
 def render(name, cam, dirs=DIRS):
     """8 направлений: кадр i — модель смотрит под углом i*45° от «вправо» против часовой (на экране)"""
@@ -132,5 +145,7 @@ def render(name, cam, dirs=DIRS):
             if saved.get(m.name): nt.links.new(saved[m.name], out.inputs[0])
             for n in [n for n in nt.nodes if n.name.startswith('__mask')]: nt.nodes.remove(n)
         ROOT.rotation_euler.z = base_rot
+    import json
+    json.dump(info, open(f'{OUT}/{name}.json', 'w'))
     print('rendered', name, info)
     return info

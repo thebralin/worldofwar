@@ -36,7 +36,7 @@ import { ONLINE, ROOM_API, type LobbyPlayer, type ServerMsg } from '../net/proto
 export type Phase = 'loading' | 'menu' | 'pick' | 'lobby' | 'play' | 'error';
 
 /** province — где на карте событие (клик по тосту показывает его) */
-export interface Toast { id: number; text: string; tone: 'good' | 'bad' | 'info'; province?: number }
+export interface Toast { id: number; text: string; tone: 'good' | 'bad' | 'info'; province?: number; n?: number }
 export type Modal = { kind: 'war'; target: string } | { kind: 'peace'; target: string } | { kind: 'menu' } | { kind: 'tech' } | { kind: 'economy' } | { kind: 'diplo'; target: string | null }
   | { kind: 'peaceOffer'; from: string; takeOccupied: boolean; provinces: number } | { kind: 'ruler' } | { kind: 'election' }
   | { kind: 'army'; corps?: number } | { kind: 'deal' } | { kind: 'templates' } | null;
@@ -105,6 +105,8 @@ export interface UIState {
   touchPref: TouchPref;
   /** приказ одним касанием, без подтверждения (настройка; по умолчанию — два касания) */
   oneTap: boolean;
+  /** 3D-модели армий, флотов и столиц на карте (настройка, ночь на 12-е; по умолчанию — да) */
+  models: boolean;
   /** цель приказа, показанная касанием и ждущая подтверждения */
   aim: Aim | null;
   /** касание по своей армии добавляет её в группу (замена Shift+клик) */
@@ -144,7 +146,7 @@ export class Game {
     uiScale: loadScale(), lobbySave: null, lastSave: null, diploPreview: null, multi: [], orderMode: null, drawPath: [], notices: [],
     sidebar: loadSidebar(), settleMode: false, targetMode: null, deal: null, dealPreview: null, dealPick: false,
     scenarioId: DEFAULT_SCENARIO, scenarioLoading: false, collapsed: loadCollapsed(),
-    touchPref: loadPref('wow.touch', 'auto') as TouchPref, touch: loadPref('wow.touch', 'auto') === 'on', oneTap: loadPref('wow.oneTap', '0') === '1',
+    touchPref: loadPref('wow.touch', 'auto') as TouchPref, touch: loadPref('wow.touch', 'auto') === 'on', oneTap: loadPref('wow.oneTap', '0') === '1', models: loadPref('wow.models', '1') === '1',
     aim: null, multiAdd: false, boxMode: false, minimap: false,
   });
 
@@ -206,6 +208,7 @@ export class Game {
     this.effects = new Effects(map.width);
     this.labels.rebuild(this.owners, this.shortNames());
     this.armyLayer = new ArmyLayer(map.provinces, map.width);
+    this.armyLayer.models.onReady = () => { this.dirty = true; };
 
     const focus = this.focusScenario();
 
@@ -229,7 +232,8 @@ export class Game {
       // пока армии идут — перерисовываем каждый кадр, чтобы движение было плавным;
       // на телефоне (сенсорный режим) — не чаще 30 раз в секунду, ради батареи; жесты камеры — без ограничения
       const snap = this.store.get().snapshot;
-      const moving = !!snap && !snap.paused && snap.armies.some((a) => a.path.length);
+      // с моделями — и пока идут бои (модели в бою дрожат)
+      const moving = !!snap && !snap.paused && (snap.armies.some((a) => a.path.length) || snap.fleets.some((f) => f.path.length) || (this.store.get().models && snap.battles.length > 0));
       const fx = this.effects.active;
       if (this.dirty || fx || (moving && (!this.store.get().touch || t - lastDraw >= 32))) { lastDraw = t; this.draw(); }
       requestAnimationFrame(frame);
@@ -258,6 +262,8 @@ export class Game {
         controller: (pid) => this.controller(pid),
         settle: { queue: (me && snap.settleQueue[me]) || [], progress: snap.settleProgress },
         ghosts: [...this.ghosts.values()].filter((g) => g.until > performance.now()).map((g) => g.army),
+        models: s.models,
+        capitalOf: new Map(Object.entries(snap.capitals).map(([c, p]) => [p, c])),
       });
     }
     if (s.targetMode) this.drawTargetMode(this.labels.ctx);
@@ -893,9 +899,12 @@ export class Game {
   showOnMap(pid: number) { this.focus(pid); this.select(pid); }
 
   toast(text: string, tone: Toast['tone'] = 'info') {
-    const t: Toast = { id: this.toastId++, text, tone, province: this.evLoc };
-    this.store.set({ toasts: [...this.store.get().toasts.slice(-5), t] });
-    setTimeout(() => this.store.set({ toasts: this.store.get().toasts.filter((x) => x.id !== t.id) }), 7000);
+    // разгрузка (2026-12-12): на экране не больше трёх; одинаковые склеиваются со счётчиком «×N»
+    const list = this.store.get().toasts;
+    const same = list.find((x) => x.text === text);
+    const t: Toast = { id: this.toastId++, text, tone, province: this.evLoc, n: (same?.n ?? 1) + (same ? 1 : 0) };
+    this.store.set({ toasts: [...list.filter((x) => x !== same).slice(-2), t] });
+    setTimeout(() => this.store.set({ toasts: this.store.get().toasts.filter((x) => x.id !== t.id) }), 6000);
   }
 
   /** К какому городу тянется сельская провинция (по ближайшему городу той же страны) */
@@ -1535,6 +1544,7 @@ export class Game {
     this.store.set({ touchPref: v });
     if (v !== 'auto') this.setTouch(v === 'on');
   }
+  setModels(on: boolean) { savePref('wow.models', on ? '1' : '0'); this.store.set({ models: on }); this.dirty = true; }
   setOneTap(on: boolean) { savePref('wow.oneTap', on ? '1' : '0'); this.store.set({ oneTap: on, aim: null }); }
   private setHover(id: number) { this.renderer.hover = id; this.store.set({ hover: id }); this.dirty = true; }
   /** выбрано то, чему можно отдать приказ касанием */
