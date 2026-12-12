@@ -15,9 +15,11 @@ export interface SoundSettings {
   sfx: number;
   music: number;
   muted: boolean;
+  /** отключённые треки (файлы) — просьба 2026-12-12: «в настройках прослушать музыку и отключить те, что не нравятся» */
+  musicOff?: string[];
 }
 
-interface MusicTrack { file: string; eras: number[]; mood: 'peace' | 'war'; title?: string }
+export interface MusicTrack { file: string; eras: number[]; mood: 'peace' | 'war'; title?: string }
 interface Manifest { sfx?: Partial<Record<SfxId, string>>; music?: MusicTrack[] }
 
 const STORAGE_KEY = 'wow.sound';
@@ -177,15 +179,39 @@ class MusicPlayer {
   refresh() {
     const s = this.engine.settings;
     const off = s.muted || s.music <= 0;
-    if (off) { this.stop(1); return; }
+    if (off) { this.stop(1); this.changed(); return; }
+    // играющий трек отключили в настройках — плавно на другой
+    if (this.cur && (s.musicOff ?? []).includes(this.cur.track.file)) { this.next(2); return; }
     if (!this.cur && !this.gapTimer && this.era) this.next(2);
   }
 
   private fits(t: MusicTrack) { return t.eras.includes(this.era) && t.mood === this.mood; }
 
+  /** Что играет сейчас (для списка в настройках) */
+  get playing(): string | null { return this.cur?.track.file ?? null; }
+  private listeners = new Set<() => void>();
+  onChange(f: () => void) { this.listeners.add(f); return () => { this.listeners.delete(f); }; }
+  private changed() { for (const f of this.listeners) f(); }
+
+  /** Прослушать трек из настроек (плавно сменяет текущий; дальше музыка идёт как обычно) */
+  preview(file: string) {
+    const t = this.engine.tracks.find((x) => x.file === file);
+    if (!t) return;
+    this.engine.unlock();
+    this.next(1, t);
+  }
+  /** Остановить (кнопка «■» в настройках): тишина до следующего трека */
+  stopNow() {
+    this.stop(1);
+    clearTimeout(this.gapTimer);
+    this.gapTimer = window.setTimeout(() => { this.gapTimer = 0; this.next(2); }, 20000);
+    this.changed();
+  }
+
   /** Подобрать трек: эпоха + настроение → эпоха → ближайшая эпоха; недавние — в конец очереди */
   private pick(): MusicTrack | null {
-    const all = this.engine.tracks;
+    const off = new Set(this.engine.settings.musicOff ?? []);
+    const all = this.engine.tracks.filter((t) => !off.has(t.file));
     if (!all.length || !this.era) return null;
     let pool = all.filter((t) => this.fits(t));
     if (!pool.length) pool = all.filter((t) => t.eras.includes(this.era));
@@ -199,14 +225,14 @@ class MusicPlayer {
     return list[Math.floor(Math.random() * list.length)];
   }
 
-  private next(fade: number) {
+  private next(fade: number, forced?: MusicTrack) {
     clearTimeout(this.gapTimer); this.gapTimer = 0;
     const s = this.engine.settings;
     const ctx = this.engine.context, bus = this.engine.musicOut;
     if (!ctx || !bus || s.muted || s.music <= 0) return;
-    const track = this.pick();
+    const track = forced ?? this.pick();
     this.stop(fade);
-    if (!track) return;
+    if (!track) { this.changed(); return; }
     const el = new Audio(asset(track.file));
     el.crossOrigin = 'anonymous';
     const gain = ctx.createGain();
@@ -219,11 +245,13 @@ class MusicPlayer {
     el.addEventListener('ended', () => {
       if (this.cur !== cur) return;
       this.cur = null;
+      this.changed();
       // пауза между треками 5–15 с
       this.gapTimer = window.setTimeout(() => { this.gapTimer = 0; this.next(2); }, 5000 + Math.random() * 10000);
     });
     el.addEventListener('error', () => { if (this.cur === cur) this.cur = null; });
-    void el.play().catch(() => { if (this.cur === cur) this.cur = null; });
+    void el.play().catch(() => { if (this.cur === cur) this.cur = null; this.changed(); });
+    this.changed();
   }
 
   private stop(fade: number) {

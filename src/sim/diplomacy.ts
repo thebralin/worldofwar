@@ -25,6 +25,13 @@ export const DIPLO = {
   truceYears: 5,
   /** сколько участников коалиции реально вступает в войну (плейтест 4: «вступились 23 государства») */
   coalitionJoinMax: 3,
+  /**
+   * Коалиция (просьба владельца 2026-12-12: «боты со всем миром делают коалиции» — в 1914 г. было по 17–23 страны из 30):
+   * только соседи цели, которые её всерьёз боятся (мнение < coalitionOpinion), не больше coalitionMax самых напуганных,
+   * и каждая страна — не больше чем в одной коалиции (против самого опасного соседа).
+   */
+  coalitionMax: 5,
+  coalitionOpinion: -25,
 };
 
 /** Исторические соперники: стартовые отношения */
@@ -464,24 +471,30 @@ export function yearly(sim: Simulation) {
 }
 
 function updateCoalitions(sim: Simulation) {
-  for (const [target, c] of sim.countries) {
-    if (!c.alive) { sim.coalitions.delete(target); continue; }
+  // самые опасные — первыми: страна вступает только в одну коалицию
+  const targets = [...sim.countries].filter(([, c]) => c.alive).sort((a, b) => b[1].threat - a[1].threat || (a[0] < b[0] ? -1 : 1));
+  const busy = new Set<string>();
+  for (const [target] of sim.countries) if (!sim.countries.get(target)!.alive) sim.coalitions.delete(target);
+  for (const [target, c] of targets) {
     if (c.threat < DIPLO.coalitionThreat * 0.6) { sim.coalitions.delete(target); continue; }
-    if (c.threat < DIPLO.coalitionThreat) continue;
-    // кандидаты: соседи и соседи соседей, которые его опасаются
-    const ring = new Set<string>(neighborsOf(sim, target));
-    for (const n of [...ring]) for (const nn of neighborsOf(sim, n)) ring.add(nn);
-    ring.delete(target);
-    // игроки-люди в коалиции не записываются (воевать за них решают они сами),
-    // страны с пактом о ненападении с целью — тоже
-    // вассалы в коалиции не входят — воюют только за сюзерена (плейтест 7)
-    const members = [...ring].filter((m) => sim.countries.get(m)?.alive && !sim.players.has(m) && !overlordOf(sim, m) && !friendly(sim, m, target)
-      && !pact(sim, m, target) && opinion(sim, m, target) < -10);
-    if (members.length < 2) continue;
     const prev = sim.coalitions.get(target);
-    const set = new Set(members);
-    sim.coalitions.set(target, set);
-    if (!prev || members.some((m) => !prev.has(m))) sim.events.push({ kind: 'coalition', against: target, members });
+    if (c.threat < DIPLO.coalitionThreat && !prev) continue;
+    // кандидаты: только соседи цели (раньше — и соседи соседей: в коалицию попадал весь мир)
+    // игроки-люди в коалиции не записываются (воевать за них решают они сами), страны с пактом о ненападении с целью — тоже,
+    // вассалы в коалиции не входят — воюют только за сюзерена (плейтест 7)
+    const cand = [...neighborsOf(sim, target)].filter((m) => sim.countries.get(m)?.alive && !busy.has(m) && !sim.players.has(m) && !overlordOf(sim, m)
+      && !friendly(sim, m, target) && !pact(sim, m, target))
+      .map((m) => ({ m, op: opinion(sim, m, target) }))
+      // уже состоящие держатся, пока мнение не выше половины порога (без «мигания» состава)
+      .filter((x) => x.op < (prev?.has(x.m) ? DIPLO.coalitionOpinion / 2 : DIPLO.coalitionOpinion))
+      .sort((a, b) => Number(!!prev?.has(b.m)) - Number(!!prev?.has(a.m)) || a.op - b.op || (a.m < b.m ? -1 : 1))
+      .slice(0, DIPLO.coalitionMax);
+    const members = cand.map((x) => x.m).sort();
+    if (members.length < 2) { sim.coalitions.delete(target); continue; }
+    for (const m of members) busy.add(m);
+    sim.coalitions.set(target, new Set(members));
+    // событие — только когда коалиция складывается (раньше — при каждом новом участнике: спам уведомлений)
+    if (!prev) sim.events.push({ kind: 'coalition', against: target, members });
     // очень опасный агрессор — коалиция нападает сама (только ИИ)
     if (c.threat >= DIPLO.coalitionWarThreat && !members.some((m) => sim.atWar(m, target))) {
       const ai = members.filter((m) => !sim.players.has(m) && !pact(sim, m, target));

@@ -1,6 +1,7 @@
 // Авиация в интерфейсе (фаза 5): раздел «Аэродром» во вкладке войск своего города —
 // постройка эскадрилий, миссии, цель бомбардировки, перебазирование.
 import { useState } from 'preact/hooks';
+import { askThen } from './Confirm';
 import type { Game } from '../game/Game';
 import { AIR_GENS, AIR_MISSION_HINT, AIR_MISSION_RU, airStats, availAirGen, type AirMission } from '../data/air';
 import type { AirWing, Snapshot } from '../data/types';
@@ -89,7 +90,7 @@ function WingRow({ game, w, snap, me }: { game: Game; w: AirWing; snap: Snapshot
             {fields.map((p) => <option value={p}>{pn(p)}</option>)}
           </select>
         )}
-        <button class="mini red ml-auto" onClick={() => { if (confirm(`Расформировать «${w.name}»?`)) game.disbandAir(w.id); }}>Расформировать</button>
+        <button class="mini red ml-auto" onClick={() => { askThen(`Расформировать «${w.name}»?`, () => { game.disbandAir(w.id); }, { ok: 'Расформировать' }); }}>Расформировать</button>
       </div>
     </div>
   );

@@ -38,7 +38,7 @@ const TECH_ICON: Record<string, string> = {
   machineguns: 'rifle', tanks: 'tank', aviation: 'plane', trenches: 'wall', assembly: 'gear', electricity: 'bolt',
   research_inst: 'flask', radio: 'radio', total_war: 'men', motorization: 'truck', dreadnoughts: 'ship',
   mechanized: 'truck', composite: 'tank', missiles: 'rocket', satellites: 'satellite', computers: 'monitor', globalization: 'globe',
-  healthcare: 'cross', missile_fleet: 'ship', professional: 'shield',
+  healthcare: 'cross', missile_fleet: 'ship', professional: 'shield', airborne: 'para', nuclear: 'atom',
 };
 
 type State = 'done' | 'current' | 'available' | 'locked' | 'future';
@@ -114,6 +114,13 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
   // при открытии — к текущей эпохе
   useEffect(() => { if (view === 'tree') scrollToEra(c.era); }, [view]);
   const years = cur && c.income.science > 0 ? Math.max(0, (curCost - c.science) / c.income.science) : null;
+  // очередь исследований (просьба 2026-12-12): клик — в очередь (с предпосылками), Shift+клик — изучать сразу
+  const queue = c.researchQueue ?? [];
+  const qIndex = new Map(queue.map((id, i) => [id, i + 1]));
+  const pick = (t: TechDef, now: boolean) => {
+    if (qIndex.has(t.id)) { game.unqueueTech(t.id); return; }
+    if (now || (!c.research && techState(c, t) === 'available')) game.research(t.id); else game.queueTech(t.id);
+  };
   return (
     <div class="modal-bg" onClick={() => game.openModal(null)}>
       <div class="p modal wide tech-modal" onClick={(e) => e.stopPropagation()}>
@@ -135,7 +142,24 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
               </div>
               <button class="mini" onClick={() => game.research(null)}>Отменить</button>
             </div>
-          ) : <div class="tech-cur idle"><Icon name="flask" color="#b99cf0" size={20} /><span>Выберите исследование — нажмите на доступную технологию.</span></div>}
+          ) : <div class="tech-cur idle"><Icon name="flask" color="#b99cf0" size={20} /><span>{queue.length ? 'Следующее из очереди начнётся, как только станет доступно.' : 'Выберите исследование — нажмите на доступную технологию.'}</span></div>}
+          <div class="tech-queue">
+            <span class="k small">Очередь{queue.length ? ` · ${queue.length}` : ''}:</span>
+            {queue.length === 0 && <span class="k small">пусто — {game.store.get().touch ? 'нажмите' : 'кликните'} на технологию, чтобы добавить её (и всё, что нужно до неё){game.store.get().touch ? '' : '; Shift+клик — изучать сразу'}</span>}
+            {queue.map((id, i) => {
+              const t = TECH_BY_ID.get(id);
+              if (!t) return null;
+              const wait = t.era > c.era ? ` (эпоха ${ERA_ROMAN[t.era]})` : '';
+              return (
+                <span class="tq-chip" style={{ borderColor: BRANCH_COLOR[t.branch] }} title={t.desc + (wait ? `\nЖдёт эпохи «${ERA_NAMES[t.era]}»` : '')}>
+                  <b>{i + 1}</b> {t.name}{wait}
+                  {i > 0 && <button class="tq-btn" aria-label="Раньше" title="Раньше" onClick={() => { const q = [...queue]; [q[i - 1], q[i]] = [q[i], q[i - 1]]; game.setResearchQueue(q); }}>‹</button>}
+                  <button class="tq-btn" aria-label="Убрать" title="Убрать из очереди" onClick={() => game.unqueueTech(id)}>×</button>
+                </span>
+              );
+            })}
+            {queue.length > 1 && <button class="mini" onClick={() => game.setResearchQueue([])}>Очистить</button>}
+          </div>
           <div class="tech-eras">
             <button class={'mini' + (view === 'list' ? ' on' : '')} onClick={() => setView('list')}>Доступно сейчас · {avail.length}</button>
             <button class={'mini' + (view === 'tree' ? ' on' : '')} onClick={() => setView('tree')}>Дерево</button>
@@ -160,6 +184,7 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
                     <div class="k small">{t.desc}</div>
                   </div>
                   <span class="k small tech-row-cost">{fmt(cost)} науки{yrs !== null ? ` · ≈ ${game.ticksToText(Math.ceil(yrs * 48))}` : ''}</span>
+                  <button class="mini" disabled={qIndex.has(t.id)} onClick={() => game.queueTech(t.id)}>{qIndex.has(t.id) ? `В очереди: ${qIndex.get(t.id)}` : 'В очередь'}</button>
                   <button class="mini accent-btn" onClick={() => game.research(t.id)}>Изучать</button>
                 </div>
               );
@@ -202,11 +227,12 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
               const st = techState(c, t);
               const cost = techCost(t, c.provinces);
               const reqs = (t.req ?? []).filter((r) => !c.techs.includes(r)).map((r) => TECH_BY_ID.get(r)?.name).join(', ');
-              const click = st === 'available' ? () => game.research(t.id) : st === 'current' ? () => game.research(null) : undefined;
+              const qn = qIndex.get(t.id);
+              const click = st === 'current' ? () => game.research(null) : st === 'done' ? undefined : (e: MouseEvent) => pick(t, e.shiftKey && st === 'available');
               const color = BRANCH_COLOR[t.branch];
-              const tip = `${t.name}\n${t.desc}\n${st === 'done' ? 'Изучено' : `${fmt(cost)} науки`}${st === 'locked' ? `\nСначала: ${reqs}` : ''}${st === 'future' ? `\nОткроется в эпоху «${ERA_NAMES[t.era]}»` : ''}${st === 'current' ? '\nНажмите, чтобы отменить' : ''}`;
+              const tip = `${t.name}\n${t.desc}\n${st === 'done' ? 'Изучено' : `${fmt(cost)} науки`}${st === 'locked' ? `\nСначала: ${reqs}` : ''}${st === 'future' ? `\nОткроется в эпоху «${ERA_NAMES[t.era]}»` : ''}${st === 'current' ? '\nНажмите, чтобы отменить' : qn ? `\nВ очереди: ${qn} — нажмите, чтобы убрать` : st !== 'done' ? (st === 'available' && !c.research ? '\nНажмите — изучать' : '\nНажмите — в очередь (с тем, что нужно до неё); Shift+клик — изучать сразу') : ''}`;
               return (
-                <button class={'tn ' + st} style={{ left: `${p.x}px`, top: `${p.y}px`, width: `${NODE_W}px`, height: `${NODE_H}px` }}
+                <button class={'tn ' + st + (qn ? ' queued' : '')} style={{ left: `${p.x}px`, top: `${p.y}px`, width: `${NODE_W}px`, height: `${NODE_H}px` }}
                   disabled={!click} onClick={click} title={tip}>
                   <span class="tn-icon" style={{ borderColor: st === 'done' || st === 'current' || st === 'available' ? color : 'rgba(255,255,255,0.2)' }}>
                     <Icon name={TECH_ICON[t.id] ?? BRANCH_ICON[t.branch]} color={st === 'locked' || st === 'future' ? '#6b7580' : color} size={22} />
@@ -218,6 +244,7 @@ export function TechWindow({ game, snap }: { game: Game; snap: Snapshot }) {
                     <span class="tn-desc">{t.desc}</span>
                   </span>
                   {st !== 'done' && <span class="tn-cost">{fmt(cost)}</span>}
+                  {qn && <span class="tn-q">{qn}</span>}
                   {st === 'current' && <span class="tn-bar"><span style={{ width: `${Math.min(100, (c.science / cost) * 100)}%` }} /></span>}
                 </button>
               );

@@ -1,5 +1,6 @@
 // Флот в интерфейсе: панель флота и верфь в прибрежном городе.
 import { useState } from 'preact/hooks';
+import { askThen } from './Confirm';
 import type { Game } from '../game/Game';
 import { SHIP_CLASSES, SHIP_TYPES, availShipGen, shipGenDef, shipStats, type ShipClass } from '../data/ships';
 import { genName, sumMen } from '../data/units';
@@ -55,7 +56,7 @@ export function FleetPanel({ game, f, snap, player }: { game: Game; f: Fleet; sn
         {mine && !f.inBattle && (
           <div class="row gap">
             <button class="mini red ml-auto" disabled={f.cargo.length > 0} title={f.cargo.length ? 'Сначала высадите армии с борта' : 'Списать корабли: содержание перестанет списываться'}
-              onClick={() => { if (confirm(`Расформировать «${f.name}»?`)) game.disbandFleet(f.id); }}>Расформировать флот</button>
+              onClick={() => { askThen(`Расформировать «${f.name}»?`, () => { game.disbandFleet(f.id); }, { ok: 'Расформировать' }); }}>Расформировать флот</button>
           </div>
         )}
         {mine && <div class="k small hint">{game.store.get().touch ? 'Касание' : 'ПКМ'}: по морю — плыть; по своему порту — зайти; по чужому берегу — высадить армии с борта (−15% к атаке в первом бою).</div>}

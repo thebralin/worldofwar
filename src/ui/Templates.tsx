@@ -1,6 +1,7 @@
 // Шаблоны дивизий (решение 2026-11-24, плейтест 4, по мотивам HOI4): окно-редактор, найм дивизии в городе,
 // выбор шаблона пополнения у армии. Симуляция — sim/templates.ts.
 import { useState } from 'preact/hooks';
+import { askThen } from './Confirm';
 import type { Game } from '../game/Game';
 import { UNIT_CLASSES, type CountryState, type DivTemplate, type Snapshot, type UnitClass } from '../data/types';
 import { BRANCHES, COMBAT, branchBlock, FRONT, GENERATIONS, MOUNTED, SUPPORT, UNIT_CLASS_RU, UNIT_ICON, fillClasses, genStats, hasTrait, recruitOffer, sumMen } from '../data/units';
@@ -95,7 +96,7 @@ export function TemplatesWindow({ game, snap, me }: { game: Game; snap: Snapshot
             </div>
             <div class="row gap">
               <button class="btn good" disabled={info.total === 0} onClick={save}>{draft.id ? 'Сохранить' : 'Создать шаблон'}</button>
-              {draft.id && <button class="btn" onClick={() => { if (confirm(`Удалить шаблон «${draft.name}»? Армии перестанут по нему пополняться.`)) { game.cmd((m) => ({ type: 'deleteTemplate', country: m, id: draft.id! })); pick(null); } }}>Удалить</button>}
+              {draft.id && <button class="btn" onClick={() => { askThen(`Удалить шаблон «${draft.name}»? Армии перестанут по нему пополняться.`, () => { game.cmd((m) => ({ type: 'deleteTemplate', country: m, id: draft.id! })); pick(null); }, { ok: 'Удалить' }); }}>Удалить</button>}
             </div>
             <div class="tpl-help small k">
               <b>Как считается бой.</b> Одновременно сражается не больше <b>ширины боя</b> людей первой линии (пехота + конница): на равнине больше, в лесу, холмах и особенно в горах — меньше, с эпохой ширина растёт. Остальные — резерв: принимают потери и держат мораль, но урона не наносят. Поэтому одна огромная армия больше не давит всех — выгоднее несколько армий на разных направлениях.

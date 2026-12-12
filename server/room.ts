@@ -1,6 +1,7 @@
 // Комната сетевой игры: лобби, игроки, симуляция. Не знает, откуда соединения:
 // LAN-сервер (Node + ws внутри Vite, lanServer.ts) и онлайн-сервер (Bun + Hono, online.ts) подают ей Conn.
 import type { FromSim, MapData, SaveGame, Scenario, ToSim } from '../src/data/types';
+import { isDifficulty } from '../src/sim/difficulty';
 import type { ClientMsg, LobbyPlayer, ServerMsg } from '../src/net/protocol';
 import { SimRunner } from '../src/sim/runner';
 import { filterSnapshot } from '../src/sim/fog';
@@ -52,6 +53,7 @@ export class Room {
   private pendingSave: SaveGame | null = null;
   /** туман войны: настройка лобби (хост), по умолчанию включён (решение 2026-11-20) */
   private fogSetting = true;
+  private rules: { difficulty: 'novice' | 'normal' | 'god'; sandbox: boolean } = { difficulty: 'normal', sandbox: false };
   /** сценарий партии: выбирает хост в лобби (или его задаёт загруженное сохранение) */
   private scenarioId = DEFAULT_SCENARIO;
   private runner: SimRunner;
@@ -82,7 +84,7 @@ export class Room {
   }
   private lobby() {
     const m: ServerMsg = {
-      type: 'lobby', started: this.started, fog: this.fogSetting, scenario: this.scenarioId, addresses: this.opts.addresses?.() ?? [], room: this.opts.code,
+      type: 'lobby', started: this.started, fog: this.fogSetting, difficulty: this.rules.difficulty, sandbox: this.rules.sandbox, scenario: this.scenarioId, addresses: this.opts.addresses?.() ?? [], room: this.opts.code,
       save: this.pendingSave ? { name: this.pendingSave.name, year: this.pendingSave.year } : null,
       players: this.players.map(({ id, name, country, host, online: o }) => ({ id, name, country, host, online: o })),
     };
@@ -178,6 +180,8 @@ export class Room {
         this.started = true;
         runner.init(this.map!, this.scenario!, this.pendingSave ?? undefined);
         runner.handle({ type: 'setFog', on: this.fogSetting });
+        // правила — только для новой партии; у сохранения свои (они в нём записаны)
+        if (!this.pendingSave) runner.handle({ type: 'setRules', ...this.rules });
         this.pendingSave = null;
         this.updatePlayers();
         this.lobby();
@@ -186,6 +190,11 @@ export class Room {
       case 'fog':
         if (!me.host || this.started) break;
         this.fogSetting = !!m.on;
+        this.lobby();
+        break;
+      case 'rules':
+        if (!me.host || this.started || !isDifficulty(m.difficulty)) break;
+        this.rules = { difficulty: m.difficulty, sandbox: !!m.sandbox };
         this.lobby();
         break;
       case 'scenario':

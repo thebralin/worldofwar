@@ -13,6 +13,7 @@ const ICON_PATH: Record<string, Path2D> = {
   spear: new Path2D('M12 2l2.5 5h-5zM12 7v15M8.5 19h7'),
   bow: new Path2D('M7 3c6 3 6 15 0 18M7 3v18M4 12h15M16 9l3 3-3 3'),
   peak: new Path2D('M3 20l6-11 4 6 3-4 5 9z'),
+  para: new Path2D('M3 11a9 7 0 0 1 18 0zM3 11l9 8 9-8M12 11v8M9 21h6'),
 };
 const ICON: Record<UnitClass, Path2D> = perClass((c) => ICON_PATH[UNIT_ICON[c]] ?? ICON_PATH.shield);
 const PLANE = new Path2D('M12 2v20M3 12l9-3 9 3M8 20l4-2 4 2');
@@ -49,6 +50,8 @@ export interface ArmyDrawState {
   /** авиация (фаза 5): эскадрильи на аэродромах и бомбимые города */
   airWings?: AirWing[];
   bombed?: Record<number, number>;
+  /** заражение после ядерного удара: провинция → сила 0..1 (sim/nuclear.ts) */
+  fallout?: Record<number, number>;
 }
 
 export interface ArmyDrawOpts {
@@ -88,6 +91,7 @@ export class ArmyLayer {
     const compact = cam.zoom < 0.45;
 
     this.drawCities(ctx, cam, st, o.capitals, S);
+    if (st.fallout) this.drawFallout(ctx, cam, st.fallout, S);
     if (st.airWings?.length || (st.bombed && Object.keys(st.bombed).length)) this.drawAir(ctx, cam, st, o, S);
     this.drawSettle(ctx, cam, o);
     this.drawCorps(ctx, cam, o);
@@ -553,7 +557,17 @@ export class ArmyLayer {
 
   /** Значки городов (квадрат, размер — по уровню) и столиц (звезда), закладки новых городов, при приближении — названия */
   private drawCities(ctx: CanvasRenderingContext2D, cam: Camera, st: ArmyDrawState, capitals: Set<number>, S: number) {
-    if (cam.zoom < 0.5) return;
+    if (cam.zoom < 0.5) {
+      // издалека города не видны, а столицы — да (просьба владельца 2026-12-12: «столица не отмечается»)
+      for (const pid of capitals) {
+        const p = this.provinces[pid - 1];
+        if (!p) continue;
+        const [sx, sy] = cam.mapToScreen(p.x, p.y);
+        if (sx < -20 || sx > cam.screenW + 20 || sy < -20 || sy > cam.screenH + 20) continue;
+        this.star(ctx, sx, sy, 6 * S);
+      }
+      return;
+    }
     const showNames = cam.zoom >= 2;
     ctx.save();
     ctx.font = `700 ${Math.round(11 * S)}px "Roboto Condensed", sans-serif`;
@@ -575,16 +589,8 @@ export class ArmyLayer {
       if (sx < -40 || sx > cam.screenW + 40 || sy < -40 || sy > cam.screenH + 40) continue;
       const lvl = st.cityLevels[pid] ?? 1;
       if (capitals.has(pid)) {
-        const r = (5 + 0.5 * lvl) * S;
-        ctx.beginPath();
-        for (let i = 0; i < 10; i++) {
-          const ang = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r;
-          const x = sx + rr * Math.cos(ang), y = sy + rr * Math.sin(ang);
-          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
-        }
-        ctx.closePath();
-        ctx.fillStyle = '#ffd34d'; ctx.fill();
-        ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2; ctx.stroke();
+        // столица: крупная звезда на тёмном круге, ниже плашки армии (раньше её закрывала армия в столице)
+        this.star(ctx, sx, sy + 6 * S, (6.5 + 0.5 * lvl) * S);
       } else {
         // 1 — 2,5 px … 5 — 5,5 px; крупные города с точкой в центре
         const r = (1.75 + 0.75 * lvl) * S;
@@ -594,11 +600,52 @@ export class ArmyLayer {
       }
       if (showNames) {
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)';
-        ctx.strokeText(p.name, sx, sy + 8 * S);
+        const ny = sy + (capitals.has(pid) ? 17 : 8) * S;
+        ctx.strokeText(p.name, sx, ny);
         ctx.fillStyle = '#f5f1e6';
-        ctx.fillText(p.name, sx, sy + 8 * S);
+        ctx.fillText(p.name, sx, ny);
       }
     }
+    ctx.restore();
+  }
+
+  /** Заражённые провинции: знак радиации (жёлтый на чёрном), у соседей эпицентра — бледнее */
+  private drawFallout(ctx: CanvasRenderingContext2D, cam: Camera, fallout: Record<number, number>, S: number) {
+    ctx.save();
+    for (const [k, power] of Object.entries(fallout)) {
+      const p = this.provinces[Number(k) - 1];
+      if (!p) continue;
+      const [sx, sy0] = cam.mapToScreen(p.x, p.y);
+      const sx2 = sx - 16 * S, sy = sy0 + 12 * S;
+      if (sx < -30 || sx > cam.screenW + 30 || sy < -30 || sy > cam.screenH + 30) continue;
+      const r = (power >= 1 ? 7 : 5) * S;
+      ctx.globalAlpha = power >= 1 ? 0.95 : 0.7;
+      ctx.fillStyle = '#ffd34d'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(sx2, sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#111';
+      for (let i = 0; i < 3; i++) {
+        const a0 = -Math.PI / 2 + (i * 2 * Math.PI) / 3 - Math.PI / 6;
+        ctx.beginPath(); ctx.moveTo(sx2, sy); ctx.arc(sx2, sy, r * 0.85, a0, a0 + Math.PI / 3); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = '#ffd34d'; ctx.beginPath(); ctx.arc(sx2, sy, r * 0.25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(sx2, sy, r * 0.15, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Знак столицы: золотая звезда на тёмном круге с белой каймой — читается на любой заливке */
+  private star(ctx: CanvasRenderingContext2D, sx: number, sy: number, r: number) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,13,18,0.85)'; ctx.strokeStyle = '#f2efe6'; ctx.lineWidth = Math.max(1, r * 0.14);
+    ctx.beginPath(); ctx.arc(sx, sy, r * 1.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.42 : r * 0.9;
+      const x = sx + rr * Math.cos(ang), y = sy + rr * Math.sin(ang);
+      if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#ffd34d'; ctx.fill();
     ctx.restore();
   }
 

@@ -1,6 +1,8 @@
 // Командование (решение 2026-11-19): панель группы армий (мульти-выделение), блок корпуса в панели армии,
 // окно «Армия» — корпуса, приказы, фронты, шаблон и мобилизация.
 import { useState } from 'preact/hooks';
+import { NUKE } from '../sim/nuclear';
+import { askThen } from './Confirm';
 import type { Game } from '../game/Game';
 import { BRANCHES, GENERATIONS, MOBILIZE, PER_UNIT, branchBlock, UNIT_CLASS_RU, UNIT_ICON, emptyMen, recruitOffer, sumMen } from '../data/units';
 import { UNIT_CLASSES, type Army, type Corps, type Snapshot, type UnitClass } from '../data/types';
@@ -62,9 +64,10 @@ export function MultiPanel({ game, snap, ids }: { game: Game; snap: Snapshot; id
         <div class="row gap wrap">
           <button class="mini" title="Армии в одной провинции сольются сразу, остальные пойдут к самой большой и сольются с ней" onClick={() => game.mergeArmies(ids)}>Объединить в одну</button>
           <button class="mini accent-btn" title="Корпус — группа армий с общим приказом и автопополнением" onClick={() => game.createCorps(ids)}>Создать корпус</button>
+          <button class="mini" title="Стрелка наступления: кликните цель — путь от фронта построится сам (или проведите мышью/пальцем). Армии сразу наступают по ней. Корпус из выделенных армий создастся сам" onClick={() => game.startArrow()}>➚ Стрелка</button>
           <button class="mini" onClick={() => game.stopMany(ids)}>Стоп</button>
           <button class="mini red ml-auto" title="Распустить все выделенные армии: половина людей вернётся в людские ресурсы (армии в бою не распускаются)"
-            onClick={() => { if (confirm(`Расформировать выделенные армии (${list.length})?`)) game.disbandMany(ids); }}>Расформировать</button>
+            onClick={() => { askThen(`Расформировать выделенные армии (${list.length})?`, () => { game.disbandMany(ids); }, { ok: 'Расформировать' }); }}>Расформировать</button>
         </div>
         {corpsList.length > 0 && (
           <div class="row gap wrap">
@@ -93,15 +96,19 @@ export function CorpsBlock({ game, snap, army }: { game: Game; snap: Snapshot; a
             {mine.map((c) => <button class="mini" title={`Добавить армию в «${c.name}»`} onClick={() => game.corpsAdd(c.id, [army.id])}>{c.name}</button>)}
           </div>
         )}
-        <button class="mini" title="Корпус — группа армий с общим приказом (фронт, оборона, наступление) и автопополнением" onClick={() => game.createCorps([army.id])}>Новый корпус из этой армии</button>
+        <div class="row gap wrap">
+          <button class="mini" title="Корпус — группа армий с общим приказом (фронт, оборона, наступление) и автопополнением" onClick={() => game.createCorps([army.id])}>Новый корпус</button>
+          <button class="mini" title="Стрелка наступления: кликните цель — путь от фронта построится сам (или проведите мышью/пальцем). Армии сразу наступают по ней. Корпус из этой армии создастся сам" onClick={() => { game.selectArmy(army.id); game.startArrow(); }}>➚ Стрелка наступления</button>
+        </div>
       </div>
     );
   }
   return (
     <div class="corps-chip">
       <div class="row gap">
-        <b>{k.name}</b><span class="k small">{k.armies.length} арм.</span>
-        <button class="mini ml-auto" onClick={() => game.openModal({ kind: 'army', corps: k.id })}>Корпус…</button>
+        <b class="nowrap">{k.name}</b><span class="k small nowrap">{k.armies.length} арм.</span>
+        <button class="mini ml-auto" title="Стрелка наступления: кликните цель — путь от фронта построится сам (или проведите мышью/пальцем). Армии сразу наступают по ней" onClick={() => game.startOrderMode(k.id, 'arrow')}>➚ Стрелка</button>
+        <button class="mini" onClick={() => game.openModal({ kind: 'army', corps: k.id })}>Корпус…</button>
       </div>
       <div class="k small">{orderText(game, k)}{k.mobilize ? ' · автопополнение' : ''}</div>
       {k.stuck && <div class="small neg">{k.stuck}</div>}
@@ -166,8 +173,25 @@ function CorpsQuick({ game, k }: { game: Game; k: Corps }) {
         onClick={() => game.corpsOrder(k.id, { ...o, advance: !o.advance })}>{o.advance ? '▶ Наступает' : '■ Держит'}</button>}
       {front && <button class={'mini' + (o.ends ? ' on' : '')} title="Только участок границы: кликните его начало и конец" onClick={() => game.startOrderMode(k.id, 'drawFront')}>Участок…</button>}
       {front && o.ends && <button class="mini" title="Снова вся граница" onClick={() => game.corpsOrder(k.id, { kind: 'front', enemy: o.enemy, advance: o.advance })}>Вся граница</button>}
-      {(k.arrows?.length ?? 0) > 0 && <button class="mini" title="Убрать стрелки наступления" onClick={() => game.clearArrows(k.id)}>Стрелки ×{k.arrows!.length}</button>}
+      <button class="mini" title="Стрелка наступления: кликните цель — путь от фронта построится сам (или проведите мышью/пальцем). Армии сразу наступают по ней" onClick={() => game.startOrderMode(k.id, 'arrow')}>➚ Стрелка</button>
+      {(k.arrows?.length ?? 0) > 0 && <button class="mini" title="Убрать стрелки наступления" onClick={() => game.clearArrows(k.id)}>Стрелки ×{k.arrows!.length} ✕</button>}
       <button class={'mini' + (o.kind === 'defend' ? ' on' : '')} title="ПКМ по своей провинции — корпус обороняет область вокруг неё" onClick={() => game.startOrderMode(k.id, 'defend')}>Оборона…</button>
+    </div>
+  );
+}
+
+/** Ядерное оружие (sim/nuclear.ts): запас, производство, удар */
+function NukeBlock({ game, snap }: { game: Game; snap: Snapshot }) {
+  const me = game.store.get().player!, c = snap.countries[me];
+  const stock = c.nukes ?? 0, build = c.nukeBuild ?? 0;
+  const yr = 48, full = stock >= NUKE.maxStock;
+  const cant = build > 0 ? 'уже производится' : full ? 'запас полон' : c.gold < NUKE.cost.gold ? 'не хватает золота' : c.production < NUKE.cost.production ? 'не хватает производства' : null;
+  return (
+    <div class="sb-nuke">
+      <span class="nuke-ic" title="Ядерное оружие"><Icon name="atom" size={16} color="#ffd34d" /></span>
+      <span class="grow small">Боеголовок: <b>{stock}</b>{build > 0 ? ` · следующая через ${game.ticksToText(build)}` : ''}</span>
+      <button class="mini" disabled={!!cant} title={cant ?? `Произвести боеголовку: ${NUKE.cost.gold} золота и ${NUKE.cost.production} производства, ${NUKE.buildYears * yr / yr} год`} onClick={() => game.buildNuke()}>+1</button>
+      <button class="mini red" disabled={!stock} title={stock ? 'Ядерный удар по провинции врага' : 'Нет боеголовок'} onClick={() => game.startNuke()}>☢ Удар…</button>
     </div>
   );
 }
@@ -194,6 +218,7 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
         </span>
       </div>
       <div class="sb-body">
+        {snap.countries[me]?.techs.includes('nuclear') && <NukeBlock game={game} snap={snap} />}
         <button class="sb-idle" title="По очереди выбирает армии без дела (не в корпусе) и показывает их на карте" onClick={() => game.nextIdle()}>Следующая свободная армия ›</button>
         {corpsList.length === 0 && <div class="k small sb-pad">Корпусов нет. Выделите армии ({game.store.get().touch ? '«Рамка» или «+ в группу»' : 'Shift+рамка'}) и нажмите «Создать корпус».</div>}
         {corpsList.map((k) => {
@@ -217,7 +242,7 @@ export function ArmySidebar({ game, snap }: { game: Game; snap: Snapshot }) {
             </div>
           );
         })}
-        {corpsList.length > 0 && <div class="k small sb-pad">{game.store.get().touch ? 'Стрелка наступления — кнопкой «Стрелка» в корпусе: ведите пальцем от фронта к цели.' : 'Ctrl+ПКМ по вражеской провинции — стрелка наступления корпуса выделенной армии (фронт и «наступать» ставятся сами).'}</div>}
+        {corpsList.length > 0 && <div class="k small sb-pad">{game.store.get().touch ? 'Стрелка наступления — «➚ Стрелка» и касание цели.' : 'Стрелка наступления — «➚ Стрелка» и клик по цели, или протяните ПКМ от армий к цели.'}</div>}
         {loose.length > 0 && (
           <div class="sb-corps">
             <div class="sb-head"><span class="sb-title grow k small">БЕЗ КОРПУСА · {loose.length}</span>
@@ -329,7 +354,7 @@ function CorpsDetail({ game, snap, k }: { game: Game; snap: Snapshot; k: Corps }
         <input class="inp grow" value={name} maxLength={32} onInput={(e) => setName((e.target as HTMLInputElement).value)}
           onBlur={() => { if (name.trim() && name !== k.name) game.renameCorps(k.id, name); }} />
         <button class="mini" title="Выделить армии корпуса на карте" onClick={() => game.selectCorps(k.id)}>На карте</button>
-        <button class="mini red" title="Расформировать корпус (армии останутся)" onClick={() => { if (confirm(`Расформировать «${k.name}»? Армии останутся.`)) game.disbandCorps(k.id); }}>Расформировать</button>
+        <button class="mini red" title="Расформировать корпус (армии останутся)" onClick={() => { askThen(`Расформировать «${k.name}»? Армии останутся.`, () => { game.disbandCorps(k.id); }, { ok: 'Расформировать' }); }}>Расформировать</button>
       </div>
 
       <div class="sect">ПРИКАЗ</div>
@@ -367,12 +392,12 @@ function CorpsDetail({ game, snap, k }: { game: Game; snap: Snapshot; k: Corps }
           <span class="k small">{o.ends ? 'участок' : 'линия'}: {k.line?.length ?? 0} пров.</span>
         </div>
       )}
-      {o.kind === 'front' && (
+      {(
         <div class="row gap wrap">
-          <button class="mini" disabled={(k.arrows?.length ?? 0) >= 3} title="Стрелка наступления: кликами — цепочка провинций от фронта к цели. При «Наступать» до 60% армий идут вдоль стрелок (поровну), остальные держат линию. До 3 стрелок (клещи)"
-            onClick={() => game.startOrderMode(k.id, 'arrow')}>Стрелка наступления…</button>
+          <button class="mini" disabled={(k.arrows?.length ?? 0) >= 3} title="Стрелка наступления: клик по цели — путь от фронта построится сам (или ведите мышью). Корпус сразу наступает: до 60% армий идут вдоль стрелок, остальные держат линию. До 3 стрелок (клещи)"
+            onClick={() => game.startOrderMode(k.id, 'arrow')}>➚ Стрелка наступления…</button>
           {(k.arrows?.length ?? 0) > 0 && <button class="mini" onClick={() => game.clearArrows(k.id)}>Убрать стрелки ({k.arrows!.length})</button>}
-          {(k.arrows?.length ?? 0) > 0 && !o.advance && <span class="small neg">стрелки работают при «Наступать»</span>}
+          {(k.arrows?.length ?? 0) > 0 && !(o.kind === 'front' && o.advance) && <span class="small neg">стрелки работают при «Наступать»</span>}
         </div>
       )}
 

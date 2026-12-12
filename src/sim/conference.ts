@@ -13,11 +13,16 @@ import { REBELS } from '../data/unrest';
 
 export const CONF = {
   /**
-   * «Банк» конференции (плейтест 5: «очков надо давать очень много»): доля от полной цены всех земель проигравшего
-   * (каждая провинция — как «ничья», плюс города и столица). 1,3 — победители вместе могут забрать всё и ещё останется.
-   * Делится между победителями пропорционально вкладу. Без вклада (ни боёв, ни занятых провинций) — 0 очков и без участия.
+   * Очки (просьба владельца 2026-12-12: «слишком много очков — забрав две провинции, можно отхапать пол страны»).
+   * Раньше «банк» был 1,3 цены всей страны и делился по вкладу — единственный воевавший получал почти всё.
+   * Теперь основа — то, что победитель реально занял: очков ровно столько, чтобы забрать занятое им (по цене «своей
+   * оккупации»), плюс очки за бои (не больше battleCap цены страны) и небольшой «банк» — potShare цены страны,
+   * умноженный на долю занятой всеми победителями земли (заняли 10% — банк 2,5%, заняли всё — 25%).
+   * Банк делится по вкладу. Без вклада (ни боёв, ни занятых провинций) — 0 очков и без участия.
    */
-  potShare: 1.3,
+  potShare: 0.25,
+  /** очки за бои — не больше этой доли цены страны (в 1914 г. потери идут на сотни тысяч — очков было бы на всю страну) */
+  battleCap: 0.15,
   /** очков за занятую провинцию проигравшего */
   perOccupied: 4,
   /** очки за бои: за каждую 1000 убитых врагов */
@@ -80,17 +85,32 @@ export function startConference(sim: Simulation, loser: string): boolean {
   // полная цена земель проигравшего (как будто все ничьи) — основа «банка»
   let landValue = 0;
   for (const [p, o] of sim.owners) if (o === loser) landValue += CONF.costFree + (sim.isCity(p) ? CONF.cityExtra : 0) + (sim.capitals.get(loser) === p ? CONF.capitalExtra : 0);
+  // занятое каждым победителем: число провинций и их цена «своей оккупации» (чтобы забрать всё занятое)
+  const held: Record<string, number> = {};
+  let ownTotal = 0, occTotal = 0;
+  for (const w of winners) held[w] = 0;
+  for (const [p, o] of sim.owners) {
+    if (o !== loser) continue;
+    ownTotal++;
+    const ctl = sim.controllers.get(p);
+    if (ctl && held[ctl] !== undefined) {
+      occTotal++;
+      held[ctl] += CONF.costOwn + (sim.isCity(p) ? CONF.cityExtra : 0) + (sim.capitals.get(loser) === p ? CONF.capitalExtra : 0);
+    }
+  }
+  const battle: Record<string, number> = {};
   for (const w of winners) {
     let occ = 0;
     for (const [p, o] of sim.owners) if (o === loser && sim.controllers.get(p) === w) occ++;
-    raw[w] = occ * CONF.perOccupied + (sim.warScore.get(`${w}>${loser}`) ?? 0);
+    battle[w] = Math.min(sim.warScore.get(`${w}>${loser}`) ?? 0, landValue * CONF.battleCap);
+    raw[w] = occ * CONF.perOccupied + battle[w];
   }
   let active = winners.filter((w) => raw[w] >= 0.5);
   if (!active.length) active = [...winners]; // никто толком не воевал — делят поровну
   const sum = active.reduce((s, w) => s + Math.max(raw[w], 1), 0);
-  const pot = landValue * CONF.potShare;
+  const pot = landValue * CONF.potShare * (ownTotal ? occTotal / ownTotal : 0);
   const score: Record<string, number> = {};
-  for (const w of active) score[w] = Math.round(raw[w] + pot * Math.max(raw[w], 1) / sum);
+  for (const w of active) score[w] = Math.round(held[w] + battle[w] + pot * Math.max(raw[w], 1) / sum);
   const parts = [...active].sort((a, b) => score[b] - score[a] || (a < b ? -1 : 1));
   const others = winners.filter((w) => !active.includes(w));
   sim.conference = { loser, parts, score, turn: 0, taken: {}, passed: [], log: [], vassal: null, reparations: [], others };

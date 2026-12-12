@@ -1,7 +1,13 @@
 // Связывает всё вместе в основном потоке: загрузку, камеру, отрисовку, ввод и симуляцию.
 import { loadGame, loadScenario, type LoadedMap } from '../data/load';
+import { UNIT_CLASSES } from '../data/types';
+import { ask } from '../ui/Confirm';
+import { AIR_GENS } from '../data/air';
+import { AIRBORNE } from '../sim/airborne';
+import { Effects } from '../render/Effects';
+import type { Difficulty } from '../sim/difficulty';
 import { DEFAULT_SCENARIO, applyScenario, isScenarioId } from '../data/scenarios';
-import type { Army, CityFocus, CorpsOrder, Deal, DealPreview, DiploAction, DiploPreview, Fleet, Forecast, FromSim, GameEvent, ProposalKind, ProvinceDef, SaveGame, Snapshot, ToSim, UnitClass } from '../data/types';
+import type { Army, CityFocus, Corps, CorpsOrder, Deal, DealPreview, DiploAction, DiploPreview, Fleet, Forecast, FromSim, GameEvent, ProposalKind, ProvinceDef, SaveGame, Snapshot, ToSim, UnitClass } from '../data/types';
 import type { ShipClass } from '../data/ships';
 import type { AirMission } from '../data/air';
 import { putSave } from './saves';
@@ -39,7 +45,7 @@ export type Modal = { kind: 'war'; target: string } | { kind: 'peace'; target: s
 /** frontPick — клик по стране противника: фронт по всей границе с ней (плейтест 4) */
 export interface OrderMode { corps: number; kind: 'attack' | 'siege' | 'defend' | 'drawFront' | 'arrow' | 'frontPick' }
 
-export interface LobbyState { players: LobbyPlayer[]; started: boolean; addresses: string[]; you: number; fog: boolean; /** код комнаты (онлайн) */ room?: string }
+export interface LobbyState { players: LobbyPlayer[]; started: boolean; addresses: string[]; you: number; fog: boolean; /** код комнаты (онлайн) */ room?: string; difficulty?: Difficulty; sandbox?: boolean }
 export interface PendingAttack { army: number; target: number; forecast: Forecast | null }
 
 export interface UIState {
@@ -82,6 +88,8 @@ export interface UIState {
   sidebar: boolean;
   /** режим освоения: клик по ничейной земле ставит/убирает её в очереди, Shift+рамка — все ничейные в рамке */
   settleMode: boolean;
+  /** выбор цели на карте: выброска десанта армией или ядерный удар (sim/airborne.ts, sim/nuclear.ts) */
+  targetMode: { kind: 'drop'; army: number } | { kind: 'nuke' } | null;
   /** черновик сделки (sim/deals.ts) и её оценка; dealPick — выбираем провинции для сделки на карте */
   deal: Deal | null;
   dealPreview: DealPreview | null;
@@ -134,7 +142,7 @@ export class Game {
     phase: 'loading', loadingText: 'Запуск…', hover: 0, selected: 0, selectedArmy: 0, selectedFleet: 0, player: null, mapMode: 'political',
     toasts: [], modal: null, pending: null, mode: 'single', lobby: null, net: null,
     uiScale: loadScale(), lobbySave: null, lastSave: null, diploPreview: null, multi: [], orderMode: null, drawPath: [], notices: [],
-    sidebar: loadSidebar(), settleMode: false, deal: null, dealPreview: null, dealPick: false,
+    sidebar: loadSidebar(), settleMode: false, targetMode: null, deal: null, dealPreview: null, dealPick: false,
     scenarioId: DEFAULT_SCENARIO, scenarioLoading: false, collapsed: loadCollapsed(),
     touchPref: loadPref('wow.touch', 'auto') as TouchPref, touch: loadPref('wow.touch', 'auto') === 'on', oneTap: loadPref('wow.oneTap', '0') === '1',
     aim: null, multiAdd: false, boxMode: false, minimap: false,
@@ -148,6 +156,8 @@ export class Game {
   }
   /** рамка выделения (экранные координаты), пока тянем Shift+мышью */
   private box: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** ждём, пока появится корпус, созданный из выделенных армий (стрелка для армий без корпуса) */
+  private pendingCorps: { armies: number[]; run: (id: number) => void; until: number } | null = null;
   data!: LoadedMap;
   camera!: Camera;
   owners = new Map<number, string>();
@@ -157,6 +167,8 @@ export class Game {
   countryIndex = new Map<string, number>();
   private renderer!: MapRenderer;
   private labels!: Labels;
+  /** анимации поверх карты: десант, ядерный удар (render/Effects.ts) */
+  private effects!: Effects;
   private armyLayer!: ArmyLayer;
   private link: SimLink | null = null;
   private dirty = true;
@@ -191,6 +203,7 @@ export class Game {
     }
     this.repaint();
     this.labels = new Labels(this.labelCanvas, map.provinces, map.width);
+    this.effects = new Effects(map.width);
     this.labels.rebuild(this.owners, this.shortNames());
     this.armyLayer = new ArmyLayer(map.provinces, map.width);
 
@@ -217,7 +230,8 @@ export class Game {
       // на телефоне (сенсорный режим) — не чаще 30 раз в секунду, ради батареи; жесты камеры — без ограничения
       const snap = this.store.get().snapshot;
       const moving = !!snap && !snap.paused && snap.armies.some((a) => a.path.length);
-      if (this.dirty || (moving && (!this.store.get().touch || t - lastDraw >= 32))) { lastDraw = t; this.draw(); }
+      const fx = this.effects.active;
+      if (this.dirty || fx || (moving && (!this.store.get().touch || t - lastDraw >= 32))) { lastDraw = t; this.draw(); }
       requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -246,6 +260,8 @@ export class Game {
         ghosts: [...this.ghosts.values()].filter((g) => g.until > performance.now()).map((g) => g.army),
       });
     }
+    if (s.targetMode) this.drawTargetMode(this.labels.ctx);
+    this.effects.draw(this.labels.ctx, this.camera, s.uiScale);
     if (s.aim) this.drawAim(this.labels.ctx, s.aim.target);
     // рамка мульти-выделения
     if (this.box) {
@@ -393,6 +409,10 @@ export class Game {
   lanScenario(id: string) { (this.link as NetLink | null)?.raw({ type: 'scenario', id }); }
   /** Одиночная игра: туман войны (выбирается перед началом) */
   fogSingle = true;
+  /** Одиночная игра: сложность и песочница (sim/difficulty.ts) */
+  rulesSingle: { difficulty: Difficulty; sandbox: boolean } = { difficulty: 'normal', sandbox: false };
+  /** LAN/онлайн: сложность и песочница (выбирает хост в лобби) */
+  lanRules(difficulty: Difficulty, sandbox: boolean) { (this.link as NetLink | null)?.raw({ type: 'rules', difficulty, sandbox }); }
 
   /** LAN: сообщения хоста, пришедшие, пока грузится сценарий, — обработаем после загрузки по порядку */
   private serverQueue: ServerMsg[] | null = null;
@@ -431,7 +451,7 @@ export class Game {
         this.toast(m.text, 'bad');
         break;
       case 'lobby': {
-        const lobby: LobbyState = { players: m.players, started: m.started, addresses: m.addresses, you: s.lobby?.you ?? 0, fog: m.fog, room: m.room };
+        const lobby: LobbyState = { players: m.players, started: m.started, addresses: m.addresses, you: s.lobby?.you ?? 0, fog: m.fog, room: m.room, difficulty: m.difficulty ?? 'normal', sandbox: !!m.sandbox };
         // хост начал новую партию — перезагружаемся в чистое состояние и сразу входим в лобби
         if (!m.started && s.phase === 'play') {
           try { sessionStorage.setItem('wow.autolan', '1'); } catch { /* нет хранилища */ }
@@ -461,7 +481,13 @@ export class Game {
         if (s.selectedFleet && !m.snapshot.fleets.some((f) => f.id === s.selectedFleet)) patch.selectedFleet = 0;
         // из группы выбывают погибшие и слитые армии
         if (s.multi.length) { const alive = s.multi.filter((id) => m.snapshot.armies.some((a) => a.id === id)); if (alive.length !== s.multi.length) patch.multi = alive; }
-        if (s.orderMode && !m.snapshot.corps.some((k) => k.id === s.orderMode!.corps)) patch.orderMode = null;
+        // корпус 0 — «будущий корпус из выделенных армий» (стрелка для армий без корпуса), его в снимке ещё нет
+        if (s.orderMode && s.orderMode.corps !== 0 && !m.snapshot.corps.some((k) => k.id === s.orderMode!.corps)) patch.orderMode = null;
+        if (this.pendingCorps) {
+          const pc = this.pendingCorps;
+          const k = m.snapshot.corps.find((x) => x.owner === s.player && pc.armies.some((id) => x.armies.includes(id)));
+          if (k) { this.pendingCorps = null; setTimeout(() => pc.run(k.id), 0); } else if (performance.now() > pc.until) this.pendingCorps = null;
+        }
         // выборы прошли (игрок выбрал или истёк срок) — уведомление больше не нужно; окно само не открывается (2026-12-08: «как скример»)
         if (s.player && !m.snapshot.elections.some((e) => e.country === s.player) && s.notices.some((x) => x.key === 'election')) patch.notices = s.notices.filter((x) => x.key !== 'election');
         if (s.pending) {
@@ -574,6 +600,24 @@ export class Game {
         else if (e.loser === me) this.toast(`Поражение у ${pn(e.province)}: мы потеряли ${fmt(e.loserLoss)}, враг — ${fmt(e.winnerLoss)}.${tail}`, 'bad');
         break;
       }
+      case 'airDrop': {
+        const from = this.province(e.from), to = this.province(e.to);
+        if (from && to && (e.owner === me || !this.store.get().snapshot?.fog || this.controller(e.to) === me)) this.effects.drop([from.x, from.y], [to.x, to.y], this.countryColors.get(e.owner) ?? '#888');
+        if (e.owner === me) this.toast(`Десант выброшен: ${pn(e.to)} (${fmt(e.men)} чел., потери при выброске ${fmt(e.lost)}${e.contested ? ' — небо за врагом' : ''})`, 'good');
+        else if (this.owners.get(e.to) === me || this.controller(e.to) === me) this.toast(`Вражеский десант (${n(e.owner)}) высадился: ${pn(e.to)}!`, 'bad');
+        break;
+      }
+      case 'nuke': {
+        const at = this.province(e.province), from = this.province(e.from);
+        if (at) this.effects.nuke(from && from.id !== at.id ? [from.x, from.y] : null, [at.x, at.y], 60);
+        const who = e.by === me ? 'Мы нанесли' : `${n(e.by)} наносит`;
+        this.toast(`☢ ${who} ядерный удар: ${pn(e.province)}. Погибло ${fmt(e.killed)}.`, e.by === me ? 'info' : 'bad');
+        if (at && (e.victim === me || this.owners.get(e.province) === me)) this.focus(e.province);
+        break;
+      }
+      case 'nukeReady':
+        if (e.country === me) this.toast(`☢ Боеголовка готова — в запасе ${e.stock}`, 'info');
+        break;
       case 'occupied':
         if (e.liberator) {
           const r = e.region ? ` и округу (${e.region})` : '';
@@ -906,7 +950,7 @@ export class Game {
   // ---------- действия интерфейса ----------
   choosePlayer(cid: string) {
     this.store.set({ player: cid, phase: 'play' });
-    if (this.store.get().mode === 'single') { this.send({ type: 'setPlayers', players: [cid] }); if (!this.loadingSave) this.send({ type: 'setFog', on: this.fogSingle }); }
+    if (this.store.get().mode === 'single') { this.send({ type: 'setPlayers', players: [cid] }); if (!this.loadingSave) { this.send({ type: 'setFog', on: this.fogSingle }); this.send({ type: 'setRules', ...this.rulesSingle }); } }
     const cap = this.data.scenario.countries.find((c) => c.id === cid)?.capital;
     const p = cap ? this.province(cap) : undefined;
     if (p) this.camera.centerOn(p.x, p.y, Math.max(this.camera.zoom, 1.4));
@@ -1076,7 +1120,7 @@ export class Game {
     this.store.set({ orderMode: { corps, kind }, modal: null, drawPath: [] });
     if (kind === 'drawFront') return; // подсказка — в баннере сверху
     if (kind === 'frontPick') return;
-    if (kind === 'arrow') { this.toast('Кликайте по провинциям от фронта к цели — путь достроится сам. ПКМ или Enter — готово, Esc — отмена', 'info'); return; }
+    if (kind === 'arrow') return; // подсказка — в баннере сверху
     const what = kind === 'attack' ? 'куда наступать' : kind === 'siege' ? 'вражеский город — корпус осадит его и всю округу' : 'центр области обороны (своя провинция)';
     this.toast(`Правой кнопкой мыши выберите на карте ${what}. Esc — отмена`, 'info');
   }
@@ -1213,6 +1257,29 @@ export class Game {
     this.store.set({ modal: null });
   }
   research(tech: string | null) { const me = this.store.get().player; if (me) this.send({ type: 'research', country: me, tech }); }
+  /** Очередь исследований целиком */
+  setResearchQueue(queue: string[]) { const me = this.store.get().player; if (me) this.send({ type: 'researchQueue', country: me, queue }); }
+  /**
+   * В очередь: технология и все её неизученные предпосылки по порядку (клик по далёкой технологии строит путь к ней).
+   * Ничего не изучается — первая сразу пойдёт в работу.
+   */
+  queueTech(id: string) {
+    const me = this.store.get().player, c = me ? this.store.get().snapshot?.countries[me] : undefined;
+    if (!c) return;
+    const q = [...(c.researchQueue ?? [])];
+    const skip = (x: string) => c.techs.includes(x) || c.research === x || q.includes(x);
+    const add = (x: string, depth = 0) => {
+      if (skip(x) || depth > 40) return;
+      for (const r of TECH_BY_ID.get(x)?.req ?? []) add(r, depth + 1);
+      if (!skip(x)) q.push(x);
+    };
+    add(id);
+    this.setResearchQueue(q);
+  }
+  unqueueTech(id: string) {
+    const me = this.store.get().player, c = me ? this.store.get().snapshot?.countries[me] : undefined;
+    if (c) this.setResearchQueue((c.researchQueue ?? []).filter((x) => x !== id));
+  }
   build(province: number, building: string) { const me = this.store.get().player; if (me) this.send({ type: 'build', country: me, province, building }); }
   upgrade(army: number) { const me = this.store.get().player; if (me) this.send({ type: 'upgrade', country: me, army }); }
   disband(army: number) {
@@ -1263,7 +1330,7 @@ export class Game {
     this.choosePlayer(player);
     this.loadingSave = false;
   }
-  private loadingSave = false;
+  loadingSave = false;
   /** LAN: хост загружает сохранение в лобби */
   lanLoad(save: SaveGame) { (this.link as NetLink | null)?.raw({ type: 'load', save }); }
 
@@ -1302,10 +1369,101 @@ export class Game {
     if (modal?.kind === 'diplo' && modal.target) this.requestDiplo(modal.target);
   }
   /** Esc, касание двумя пальцами, «✕»: снять по одному — приказ, режим, окно, цель, выбор */
+  // ——— десант и ядерный удар: выбор цели на карте ———
+  /** Выбросить десант: армия ждёт клика по цели в радиусе авиации */
+  startDrop(army: number) {
+    const why = this.dropReadyUI(army);
+    if (why) { this.toast(`Десант: ${why}`, 'bad'); return; }
+    this.store.set({ targetMode: { kind: 'drop', army }, modal: null });
+    this.dirty = true;
+  }
+  /** Ядерный удар: ждём клика по цели */
+  startNuke() {
+    const me = this.store.get().player, c = me ? this.store.get().snapshot?.countries[me] : undefined;
+    if (!c?.nukes) { this.toast('Нет боеголовок', 'bad'); return; }
+    this.store.set({ targetMode: { kind: 'nuke' }, modal: null });
+    this.dirty = true;
+  }
+  buildNuke() { this.cmd((me) => ({ type: 'buildNuke', country: me })); }
+  /** Радиус выброски — радиус лучшего поколения авиации страны (как sim/airborne.ts) */
+  dropRadius(): number {
+    const me = this.store.get().player, g = me ? this.store.get().snapshot?.countries[me]?.airGen ?? 0 : 0;
+    return g > 0 ? AIR_GENS[Math.min(g, AIR_GENS.length) - 1].radius : 0;
+  }
+  /** Почему армия не может выброситься (как sim/airborne.dropReady, по снимку); null — может */
+  dropReadyUI(armyId: number): string | null {
+    const s = this.store.get(), me = s.player, snap = s.snapshot, a = this.army(armyId);
+    if (!me || !snap || !a || a.owner !== me) return 'это не наша армия';
+    const men = UNIT_CLASSES.reduce((t, k) => t + a.men[k], 0);
+    if (!(men > 0 && a.men.para / men >= AIRBORNE.share)) return a.men.para > 0 ? 'в армии есть не только десант — отделите остальных' : 'выбрасываться может только десант';
+    if (a.inBattle) return 'армия в бою';
+    if (a.path.length) return 'армия на марше';
+    if (!(snap.buildings[a.province] ?? []).includes('airfield') || this.controller(a.province) !== me) return 'нужен свой город с аэродромом';
+    if (!this.dropRadius()) return 'нет авиации';
+    if ((a.dropUntil ?? 0) > snap.tick) return `самолёты будут готовы через ${this.ticksToText((a.dropUntil ?? 0) - snap.tick)}`;
+    return null;
+  }
+  private mapDist(a: number, b: number): number {
+    const p = this.province(a)!, q = this.province(b)!, W = this.data.map.width;
+    let dx = Math.abs(p.x - q.x); dx = Math.min(dx, W - dx);
+    return Math.hypot(dx, p.y - q.y);
+  }
+  /** Клик по карте в режиме цели */
+  private targetClick(pid: number) {
+    const s = this.store.get(), tm = s.targetMode, me = s.player;
+    if (!tm || !me) return;
+    const p = this.province(pid);
+    if (!p || p.sea) { this.toast('Цель — провинция на суше', 'bad'); return; }
+    if (tm.kind === 'drop') {
+      const a = this.army(tm.army);
+      if (!a) { this.store.set({ targetMode: null }); return; }
+      if (this.mapDist(a.province, pid) > this.dropRadius()) { this.toast('Слишком далеко — вне радиуса авиации (круг на карте)', 'bad'); return; }
+      if (!this.mayEnter(me, pid)) { this.toast('Туда нельзя — с хозяином земли нет войны', 'bad'); return; }
+      this.store.set({ targetMode: null });
+      this.send({ type: 'airDrop', country: me, army: tm.army, target: pid });
+      this.dirty = true;
+      return;
+    }
+    // ядерный удар — только после подтверждения
+    const ctl = this.controller(pid);
+    const enemyHere = (ctl && this.atWar(me, ctl)) || (s.snapshot?.armies.some((x) => x.province === pid && this.atWar(me, x.owner)) ?? false);
+    if (!enemyHere) { this.toast('Удар — только по врагу: его земле или его армиям', 'bad'); return; }
+    this.store.set({ targetMode: null });
+    this.dirty = true;
+    void ask(`Нанести ядерный удар по провинции «${p.name}»${ctl ? ` (${this.shortName(ctl)})` : ''}?\n\nАрмии в ней почти погибнут, у соседей — тяжёлые потери, город будет разрушен, земля заражена на 10 лет. Весь мир отвернётся от нас.`,
+      { title: '☢ Ядерный удар', ok: 'Ударить' }).then((yes) => { if (yes) this.send({ type: 'nuke', country: me, target: pid }); });
+  }
+  /** Подсветка режима цели: круг радиуса десанта / прицел */
+  private drawTargetMode(ctx: CanvasRenderingContext2D) {
+    const s = this.store.get(), tm = s.targetMode, S = s.uiScale;
+    if (!tm) return;
+    ctx.save();
+    if (tm.kind === 'drop') {
+      const a = this.army(tm.army), p = a ? this.province(a.province) : undefined;
+      if (p) {
+        const [x, y] = this.camera.mapToScreen(p.x, p.y), r = this.dropRadius() * this.camera.zoom;
+        ctx.fillStyle = 'rgba(140,211,255,0.08)'; ctx.strokeStyle = 'rgba(140,211,255,0.85)'; ctx.lineWidth = 2 * S; ctx.setLineDash([10 * S, 6 * S]);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    }
+    const h = s.hover ? this.province(s.hover) : undefined;
+    if (h && !h.sea) {
+      const [x, y] = this.camera.mapToScreen(h.x, h.y), r = 16 * S;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = tm.kind === 'nuke' ? '#ff4d40' : '#8cd3ff'; ctx.lineWidth = 2.5 * S;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.moveTo(x - r * 1.5, y); ctx.lineTo(x - r * 0.5, y); ctx.moveTo(x + r * 0.5, y); ctx.lineTo(x + r * 1.5, y);
+      ctx.moveTo(x, y - r * 1.5); ctx.lineTo(x, y - r * 0.5); ctx.moveTo(x, y + r * 0.5); ctx.lineTo(x, y + r * 1.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   cancel() {
     const s = this.store.get();
     if (s.hover && s.touch) { this.setHover(0); return; }
     if (s.boxMode || s.multiAdd) { this.store.set({ boxMode: false, multiAdd: false }); return; }
+    if (s.targetMode) { this.store.set({ targetMode: null }); this.dirty = true; return; }
     if (s.orderMode) { this.store.set({ orderMode: null, drawPath: [] }); this.toast('Приказ отменён', 'info'); this.dirty = true; }
     else if (s.settleMode) this.setSettleMode(false);
     else if (s.dealPick && s.deal) this.openDeal(s.deal.to);
@@ -1553,7 +1711,8 @@ export class Game {
    * (или от армий корпуса) кратчайшим путём к цели. Если фронта против этой страны нет — он ставится, и корпус наступает.
    */
   quickArrow(corpsId: number, target: number) {
-    const k = this.corps(corpsId), me = this.store.get().player;
+    const me = this.store.get().player;
+    const k = corpsId ? this.corps(corpsId) : this.selectionCorps();
     if (!k || !me) return;
     const enemy = this.controller(target);
     if (!enemy || enemy === me || this.isFriendly(me, enemy)) { this.toast('Стрелка — к провинции противника', 'bad'); return; }
@@ -1578,9 +1737,56 @@ export class Game {
     if (!start) { this.toast('Не найден путь по суше от корпуса к цели', 'bad'); return; }
     const chain: number[] = [];
     for (let p = start; p; p = prev.get(p)!) chain.push(p);
-    if (!front || (k.order.kind === 'front' && !k.order.advance)) this.corpsOrder(k.id, { kind: 'front', enemy, advance: true, ...(front && k.order.kind === 'front' && k.order.ends ? { ends: k.order.ends } : {}) });
-    this.cmd((m) => ({ type: 'corpsArrow', country: m, corps: k.id, chain }));
-    this.toast(`${k.name}: наступление на ${this.province(target)?.name} (${chain.length} пров.)${(k.arrows?.length ?? 0) >= 3 ? ' — самая старая стрелка убрана' : ''}`, 'good');
+    const setFront = !front || (k.order.kind === 'front' && !k.order.advance);
+    const ends = front && k.order.kind === 'front' && k.order.ends ? { ends: k.order.ends } : {};
+    this.withCorps(corpsId, (id) => {
+      if (setFront) this.corpsOrder(id, { kind: 'front', enemy, advance: true, ...ends });
+      this.cmd((m) => ({ type: 'corpsArrow', country: m, corps: id, chain }));
+      const kk = this.corps(id);
+      this.toast(`${kk?.name ?? 'Корпус'}: наступление на ${this.province(target)?.name} (${chain.length} пров.)${(kk?.arrows?.length ?? 0) >= 3 ? ' — самая старая стрелка убрана' : ''}`, 'good');
+    });
+    this.store.set({ orderMode: null, drawPath: [] });
+    this.dirty = true;
+  }
+
+  /** Выделенные армии без корпуса — как «временный корпус» (для стрелки) */
+  private selectionCorps(): Corps | undefined {
+    const s = this.store.get(), me = s.player;
+    const ids = (s.multi.length ? s.multi : s.selectedArmy ? [s.selectedArmy] : []).filter((id) => this.army(id)?.owner === me);
+    if (!me || !ids.length) return undefined;
+    return { id: 0, owner: me, name: 'Новый корпус', armies: ids, order: { kind: 'none' }, mobilize: false, template: {} as Corps['template'] };
+  }
+
+  /** Выполнить с корпусом: id ≠ 0 — сразу; 0 — сначала создать корпус из выделенных армий и дождаться его в снимке */
+  private withCorps(corpsId: number, run: (id: number) => void) {
+    if (corpsId) { run(corpsId); return; }
+    const k = this.selectionCorps();
+    if (!k) { this.toast('Выделите свои армии', 'bad'); return; }
+    this.cmd((me) => ({ type: 'createCorps', country: me, armies: k.armies }));
+    this.pendingCorps = { armies: k.armies, run, until: performance.now() + 6000 };
+  }
+
+  /**
+   * Кнопка «Стрелка наступления» (просьба владельца 2026-12-12: «стрелка неудобная и спрятана»): у корпуса выделенных армий,
+   * а у армий без корпуса — корпус создастся сам, когда стрелка будет готова.
+   */
+  startArrow() {
+    const k = this.activeCorps();
+    if (k) { this.startOrderMode(k, 'arrow'); return; }
+    if (!this.selectionCorps()) { this.toast('Выделите армии — стрелка наступления для них', 'info'); return; }
+    this.startOrderMode(0, 'arrow');
+  }
+
+  /**
+   * Клик в режиме стрелки: первый клик по вражеской провинции — стрелка готова сразу (путь от фронта строится сам);
+   * иначе — точка пути (дальше кликами или протяжкой, ПКМ/Enter — готово)
+   */
+  private arrowTap(pid: number) {
+    const s = this.store.get(), me = s.player, mode = s.orderMode;
+    if (!pid || pid > this.data.map.landCount || !mode) return;
+    const ctl = this.controller(pid);
+    if (!s.drawPath.length && me && ctl && ctl !== me && !this.isFriendly(me, ctl)) { this.quickArrow(mode.corps, pid); return; }
+    this.arrowClick(pid);
   }
 
   /** Стрелка: клик добавляет провинцию, путь от предыдущей достраивается кратчайшим по суше */
@@ -1610,9 +1816,20 @@ export class Game {
     this.store.set({ orderMode: null, drawPath: [] });
     this.dirty = true;
     if (!mode) return;
-    if (path.length < 2) { this.toast('Стрелка — хотя бы две провинции', 'bad'); return; }
-    this.cmd((me) => ({ type: 'corpsArrow', country: me, corps: mode.corps, chain: path }));
-    this.toast('Стрелка наступления задана — корпус пойдёт по ней, когда фронт «наступать»', 'good');
+    if (path.length < 2) { this.toast('Стрелка — хотя бы две провинции (или просто кликните цель)', 'bad'); return; }
+    const me = s.player;
+    // враг — хозяин конца стрелки (или первой вражеской провинции на ней)
+    const enemy = [...path].reverse().map((p) => this.controller(p)).find((c) => c && c !== me && !this.isFriendly(me!, c));
+    this.withCorps(mode.corps, (id) => {
+      const k = this.corps(id);
+      // стрелка сразу в деле: фронт против врага на её конце и «наступать» (раньше стрелка ждала, пока фронт включат вручную)
+      if (enemy && k && !(k.order.kind === 'front' && k.order.advance && k.order.enemy === enemy)) {
+        const ends = k.order.kind === 'front' && k.order.enemy === enemy && k.order.ends ? { ends: k.order.ends } : {};
+        this.corpsOrder(id, { kind: 'front', enemy, advance: true, ...ends });
+      }
+      this.cmd((m) => ({ type: 'corpsArrow', country: m, corps: id, chain: path }));
+      this.toast(enemy ? `${k?.name ?? 'Корпус'}: наступление по стрелке (${this.shortName(enemy)})` : 'Стрелка задана — корпус пойдёт по ней при наступлении', 'good');
+    });
   }
   /** Стереть последний отрезок рисуемой стрелки (кнопка «Стереть» на телефоне) */
   undoArrow() { const p = this.store.get().drawPath; this.store.set({ drawPath: p.slice(0, Math.max(0, p.length - 3)) }); this.dirty = true; }
@@ -1642,13 +1859,14 @@ export class Game {
     const s = this.store.get();
     const me = s.player;
     const p = this.province(target);
+    if (s.targetMode) { this.targetClick(target); return; }
     if (s.orderMode?.kind === 'arrow') { this.finishArrow(); return; }
     if (s.orderMode?.kind === 'drawFront') return;
     if (s.orderMode) { this.orderTarget(s.orderMode, target); return; }
     if (ctrl && me && p && !p.sea) {
       const k = this.activeCorps();
       if (k) { this.quickArrow(k, target); return; }
-      if (s.selectedArmy || s.multi.length) { this.toast('Стрелки — для корпуса: выделите армии и нажмите «Создать корпус»', 'info'); return; }
+      if (this.selectionCorps()) { this.quickArrow(0, target); return; }
     }
     // группа армий: все идут в провинцию (по морю — нельзя)
     if (me && s.multi.length > 1 && p) {
@@ -1725,7 +1943,7 @@ export class Game {
 
   private bindInput() {
     const c = this.mapCanvas;
-    let down: { x: number; y: number; moved: boolean; button: number; shift: boolean; touch: boolean } | null = null;
+    let down: { x: number; y: number; moved: boolean; button: number; shift: boolean; touch: boolean; rmbArrow?: boolean } | null = null;
     // сенсорный ввод (2026-12-08): пальцы на карте, жест двумя пальцами (щипок + сдвиг), удержание
     const pts = new Map<number, { x: number; y: number }>();
     let two: { d: number; mx: number; my: number; t0: number; moved: boolean } | null = null;
@@ -1797,8 +2015,15 @@ export class Game {
         if (pid && pid <= this.data.map.landCount && this.ourSide(pid) && !path.includes(pid)) { this.store.set({ drawPath: [...path, pid] }); this.dirty = true; }
         return;
       }
-      // стрелка пальцем: протяжка добавляет провинции (карту двигают двумя пальцами)
-      if (down && down.touch && this.store.get().orderMode?.kind === 'arrow') {
+      // ПКМ с протяжкой при выделенных своих армиях — сразу рисуем стрелку наступления (как в стратегиях: «потянуть приказ»)
+      if (down && !down.touch && down.button === 2 && !this.store.get().orderMode && this.store.get().phase === 'play'
+        && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 14 && (this.activeCorps() || this.selectionCorps())) {
+        const start = this.pick(down.x, down.y);
+        this.store.set({ orderMode: { corps: this.activeCorps(), kind: 'arrow' }, drawPath: start && start <= this.data.map.landCount ? [start] : [] });
+        down.moved = true; down.rmbArrow = true; this.dirty = true;
+      }
+      // стрелка: протяжка (пальцем, ЛКМ или ПКМ) добавляет провинции; карту двигают двумя пальцами / после отпускания
+      if (down && (down.touch || down.button === 0 || down.rmbArrow) && this.store.get().orderMode?.kind === 'arrow') {
         if (Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 6) down.moved = true;
         if (!down.moved) return;
         const pid = this.pick(e.clientX, e.clientY);
@@ -1847,6 +2072,8 @@ export class Game {
       if (e.pointerType === 'touch' && !this.fsTried && this.store.get().phase === 'play') { this.fsTried = true; this.enterFullscreen(); }
       if (lift(e)) { if (!pts.size) gestureLock = false; return; }
       if (down && down.touch && this.store.get().orderMode?.kind === 'arrow' && down.moved) { down = null; return; }
+      // мышью протянули стрелку — готово сразу при отпускании
+      if (down && !down.touch && down.moved && this.store.get().orderMode?.kind === 'arrow') { down = null; this.finishArrow(); return; }
       if (down && down.button === 0 && this.store.get().orderMode?.kind === 'drawFront') {
         // протянули мышью — готово; кликнули — ждём второй клик (второй конец участка)
         const path = this.store.get().drawPath;
@@ -1860,7 +2087,7 @@ export class Game {
         down = null; this.finishFront(); return;
       }
       if (down && !down.moved && down.button === 0 && this.store.get().orderMode?.kind === 'frontPick') { const m = this.store.get().orderMode!; down = null; this.orderTarget(m, this.pick(e.clientX, e.clientY)); return; }
-      if (down && !down.moved && down.button === 0 && this.store.get().orderMode?.kind === 'arrow') { down = null; this.arrowClick(this.pick(e.clientX, e.clientY)); return; }
+      if (down && !down.moved && down.button === 0 && this.store.get().orderMode?.kind === 'arrow') { down = null; this.arrowTap(this.pick(e.clientX, e.clientY)); return; }
       // телефон: цель приказа корпусу (наступать/осадить/оборонять) — касанием, а не ПКМ
       if (down && down.touch && !down.moved && this.store.get().orderMode) { down = null; this.order(this.pick(e.clientX, e.clientY)); return; }
       if (this.box) {
@@ -1898,6 +2125,7 @@ export class Game {
           if (this.store.get().phase === 'menu') { down = null; return; }
           // плейтест 7: «нельзя забрать некоторые земли» — в провинциях, где стоит наша армия, клик попадал в армию,
           // а не в провинцию. В наш ход на конференции клик по земле проигравшего берёт её, даже если там армия.
+          if (this.store.get().targetMode) { this.targetClick(this.pick(e.clientX, e.clientY)); down = null; return; }
           if (this.conferenceClick(this.pick(e.clientX, e.clientY))) { down = null; return; }
           if (this.store.get().dealPick && armyId === 0) { this.dealPickClick(this.pick(e.clientX, e.clientY)); down = null; return; }
           if (this.store.get().settleMode && armyId === 0) { this.settleClick(this.pick(e.clientX, e.clientY)); down = null; return; }

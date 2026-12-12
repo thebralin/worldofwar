@@ -1,6 +1,7 @@
 // Простой ИИ стран (этап 2): оборона, контратака, наём, освоение ничейных земель.
 // Полноценный ИИ (объявление войн, дипломатия) — этап 4.
 import { UNIT_CLASSES, type Army, type Corps, type UnitClass } from '../data/types';
+import { aiGrace, warScoreMul } from './difficulty';
 import { ECONOMY } from '../data/config';
 import { BRANCHES, CORPS, MOUNTED, hasTrait, sumMen } from '../data/units';
 import { corpsOf, createCorps, frontLine } from './command';
@@ -391,7 +392,8 @@ function yearlyDiplomacy(sim: Simulation, cid: string) {
     let theirs = diplo.power(sim, n);
     for (const a of diplo.alliesOf(sim, n)) theirs += diplo.power(sim, a) * 0.7;
     const ov = diplo.overlordOf(sim, n); if (ov) theirs += diplo.power(sim, ov) * 0.8;
-    const score = myPower / Math.max(1, theirs) - op / 100;
+    if (aiGrace(sim, n)) continue; // «Новичок»: первые годы на людей не нападают (sim/difficulty.ts)
+    const score = (myPower / Math.max(1, theirs) - op / 100) * warScoreMul(sim, n);
     if (score >= 1.7 && (!best || score > best.score)) best = { t: n, score };
   }
   if (best) sim.declareWar(cid, best.t);

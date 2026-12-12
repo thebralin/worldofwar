@@ -34,7 +34,8 @@
     "test:ailanding": "tsx tools/tests/ailanding.ts",
     "test:aipeace": "tsx tools/tests/aipeace.ts",
     "test:government": "tsx tools/tests/government.ts",
-    "test:night9": "tsx tools/tests/night9.ts"
+    "test:night9": "tsx tools/tests/night9.ts",
+    "test:night12": "tsx tools/tests/night12.ts && SCENARIO=1914 tsx tools/tests/night12.ts"
   },
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",

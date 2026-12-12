@@ -20,7 +20,7 @@ export type ServerMsg =
   | { type: 'welcome'; you: number }
   /** версия клиента устарела — перезагрузить страницу */
   | { type: 'outdated' }
-  | { type: 'lobby'; players: LobbyPlayer[]; started: boolean; addresses: string[]; save: { name: string; year: number } | null; /** туман войны */ fog: boolean; /** сценарий партии */ scenario: string; /** код комнаты (онлайн-сервер) */ room?: string }
+  | { type: 'lobby'; players: LobbyPlayer[]; started: boolean; addresses: string[]; save: { name: string; year: number } | null; /** туман войны */ fog: boolean; /** сложность и песочница (sim/difficulty.ts) */ difficulty?: 'novice' | 'normal' | 'god'; sandbox?: boolean; /** сценарий партии */ scenario: string; /** код комнаты (онлайн-сервер) */ room?: string }
   | { type: 'saveData'; save: SaveGame }
   | { type: 'sim'; msg: FromSim }
   | { type: 'error'; text: string };
@@ -34,6 +34,7 @@ export type ClientMsg =
   | { type: 'load'; save: SaveGame }
   /** хост: туман войны вкл/выкл (в лобби) */
   | { type: 'fog'; on: boolean }
+  | { type: 'rules'; difficulty: 'novice' | 'normal' | 'god'; sandbox: boolean }
   /** хост: сценарий партии (в лобби) */
   | { type: 'scenario'; id: string }
   | { type: 'cmd'; cmd: ToSim };

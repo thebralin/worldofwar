@@ -11,8 +11,8 @@ export type Resource =
   | 'iron' | 'horses' | 'wood' | 'copper' | 'coal' | 'oil' | 'rubber' | 'saltpeter';
 
 /** Ветки сухопутных войск (data/units.ts → BRANCHES; флот — отдельно). Порядок важен для детерминизма сумм. */
-export type UnitClass = 'inf' | 'cav' | 'ranged' | 'pike' | 'archer' | 'mountain';
-export const UNIT_CLASSES: UnitClass[] = ['inf', 'cav', 'ranged', 'pike', 'archer', 'mountain'];
+export type UnitClass = 'inf' | 'cav' | 'ranged' | 'pike' | 'archer' | 'mountain' | 'para';
+export const UNIT_CLASSES: UnitClass[] = ['inf', 'cav', 'ranged', 'pike', 'archer', 'mountain', 'para'];
 
 /** Статические данные провинции (из public/map/map.json). */
 export interface ProvinceDef {
@@ -97,6 +97,8 @@ export interface CountryState {
   techs: string[];
   /** что сейчас исследуется */
   research: string | null;
+  /** очередь исследований игрока (просьба 2026-12-12): после текущего — следующая доступная из очереди */
+  researchQueue?: string[];
   /** число провинций с каждым стратегическим ресурсом */
   resources: Record<string, number>;
   /** текущее поколение войск по классам */
@@ -123,6 +125,9 @@ export interface CountryState {
   bolsterAt?: number;
   /** военная усталость 0..100 (sim/exhaustion.ts): до 40 без штрафов */
   exhaustion: number;
+  /** ядерные боеголовки в запасе и сколько тиков до готовности следующей (sim/nuclear.ts) */
+  nukes?: number;
+  nukeBuild?: number;
   /** сколько игровых лет подряд усталость выше 80 — смута только при долгом перегибе */
   exhaustHigh: number;
   /** режим мобилизации: найм быстрее и дешевле, больше людей, но доход ниже и усталость растёт быстрее */
@@ -285,6 +290,8 @@ export interface Army {
   joinTo?: number;
   /** игрок отдал ручной приказ: корпус не трогает армию до этого тика */
   manualUntil?: number;
+  /** десант: следующая выброска не раньше этого тика (sim/airborne.ts) */
+  dropUntil?: number;
   /** лимит снабжения провинции, где стоит армия (пересчёт раз в SUPPLY.every тиков, sim/supply.ts) */
   supply?: number;
   /** шаблон дивизии: армия сама пополняется до него (sim/templates.ts) */
@@ -395,6 +402,9 @@ export interface Forecast {
 }
 
 export type GameEvent =
+  | { kind: 'nuke'; by: string; province: number; victim: string | null; killed: number; from: number }
+  | { kind: 'nukeReady'; country: string; stock: number }
+  | { kind: 'airDrop'; owner: string; from: number; to: number; men: number; lost: number; contested: boolean }
   | { kind: 'battle'; province: number; winner: string; loser: string; winnerLoss: number; loserLoss: number; pursuit?: number; rout?: boolean }
   | { kind: 'occupied'; province: number; by: string; from: string | null; region?: number; liberator?: string }
   | { kind: 'colonized'; province: number; by: string; colony?: boolean }
@@ -487,6 +497,8 @@ export interface Snapshot {
   airTraining: AirTraining[];
   /** бомбимые города: провинция → сила 0..1 */
   bombed: Record<number, number>;
+  /** заражённые ядерным ударом провинции: сила 0..1 (sim/nuclear.ts) */
+  fallout?: Record<number, number>;
   elections: Election[];
   /** уровень города 1..5 (data/cities.ts) */
   cityLevels: Record<number, number>;
@@ -524,6 +536,10 @@ export interface Snapshot {
   conference: Conference | null;
   /** туман войны включён (sim/fog.ts) — снимок уже отфильтрован под игрока */
   fog: boolean;
+  /** сложность (sim/difficulty.ts) */
+  difficulty: 'novice' | 'normal' | 'god';
+  /** песочница: у людей всё открыто, казна бесконечна, их земли не взять */
+  sandbox: boolean;
   /** корпуса всех стран */
   corps: Corps[];
   /** перемирия после мира: до какого тика пара не может воевать (плейтест 4) */
@@ -542,6 +558,8 @@ export type ToSim =
   | { type: 'setPlayers'; players: string[] }
   /** туман войны вкл/выкл (настройка перед началом игры) */
   | { type: 'setFog'; on: boolean }
+  /** сложность и песочница (sim/difficulty.ts) */
+  | { type: 'setRules'; difficulty: 'novice' | 'normal' | 'god'; sandbox: boolean }
   | { type: 'move'; country: string; army: number; target: number }
   | { type: 'stop'; country: string; army: number }
   | { type: 'merge'; country: string; province: number }
@@ -550,6 +568,10 @@ export type ToSim =
   | { type: 'disbandMany'; country: string; armies: number[] }
   | { type: 'disbandFleet'; country: string; fleet: number }
   | { type: 'research'; country: string; tech: string | null }
+  | { type: 'researchQueue'; country: string; queue: string[] }
+  | { type: 'airDrop'; country: string; army: number; target: number }
+  | { type: 'buildNuke'; country: string }
+  | { type: 'nuke'; country: string; target: number }
   | { type: 'build'; country: string; province: number; building: string }
   | { type: 'upgrade'; country: string; army: number }
   | { type: 'save'; requestId: number; name: string }

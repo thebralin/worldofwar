@@ -1,5 +1,6 @@
 // Окно дипломатии: страны, отношения, договоры, предложения.
 import { sumMen } from '../data/units';
+import { askThen } from './Confirm';
 import { ERA_ROMAN } from '../data/tech';
 import type { Game } from '../game/Game';
 import { useStore } from '../game/Store';
@@ -220,7 +221,7 @@ function CountryDetail({ game, snap, me, c, op }: { game: Game; snap: Snapshot; 
       </div>
       {cancels.length > 0 && (
         <div class="row gap">
-          {cancels.map((a) => <button class="mini" onClick={() => { if (confirm(`${ACT_RU[a]}? Отношения ухудшатся.`)) game.diplo(c, a); }}>{ACT_RU[a]}</button>)}
+          {cancels.map((a) => <button class="mini" onClick={() => { askThen(`${ACT_RU[a]}? Отношения ухудшатся.`, () => { game.diplo(c, a); }, { ok: ACT_RU[a] }); }}>{ACT_RU[a]}</button>)}
         </div>
       )}
       {!r.war && !r.alliance && !r.ourVassal && !r.ourOverlord && (

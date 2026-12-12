@@ -1,4 +1,6 @@
 import { fitScale, type Game } from '../game/Game';
+import { DIFFICULTIES, DIFFICULTY, type Difficulty } from '../sim/difficulty';
+import { askThen, ConfirmHost } from './Confirm';
 import { useStore } from '../game/Store';
 import { ERA_NAMES, RESOURCE_ERA, RESOURCE_RU, SEASONS, TERRAIN_RU } from '../data/config';
 import { ERA_ROMAN } from '../data/tech';
@@ -66,7 +68,7 @@ export function App({ game }: { game: Game }) {
       {play && s.selected > 0 && !army && !fleet && snap && <ProvincePanel key={s.selected} game={game} id={s.selected} snap={snap} player={player} />}
       {play && s.orderMode && s.touch && <div class="p order-banner touch-banner">
         <span class="grow">{s.orderMode.kind === 'drawFront' ? 'Участок фронта: проведите пальцем вдоль своей границы (или коснитесь начала и конца)'
-          : s.orderMode.kind === 'arrow' ? `Стрелка: ведите пальцем от фронта к цели · ${s.drawPath.length} пров.`
+          : s.orderMode.kind === 'arrow' ? (s.drawPath.length ? `Стрелка: ведите пальцем дальше · ${s.drawPath.length} пров.` : 'Стрелка: коснитесь цели — путь от фронта построится сам (или ведите пальцем от фронта)')
           : s.orderMode.kind === 'frontPick' ? 'Фронт: коснитесь провинции страны-противника'
           : s.orderMode.kind === 'attack' ? 'Куда наступать? Коснитесь провинции' : s.orderMode.kind === 'siege' ? 'Какой город осадить? Коснитесь его' : 'Какую область оборонять? Коснитесь её'}
           <span class="k small"> · два пальца — двигать карту</span></span>
@@ -77,8 +79,16 @@ export function App({ game }: { game: Game }) {
       {play && s.orderMode && !s.touch && <div class="p order-banner">
         {s.orderMode.kind === 'drawFront' ? (s.drawPath.length ? 'Участок фронта: теперь кликните второй конец участка · Esc — отмена' : 'Участок фронта: кликните начало и конец участка на нашей границе (или проведите мышью) · Esc — отмена')
           : s.orderMode.kind === 'frontPick' ? 'Фронт: кликните по любой провинции страны-противника — корпус встанет вдоль всей границы с ней · Esc — отмена'
-          : s.orderMode.kind === 'arrow' ? <>Стрелка: клики по провинциям от фронта к цели ({s.drawPath.length} пров.) · ПКМ или Enter — готово · Esc — отмена <button class="mini ml" onClick={() => game.finishArrow()}>Готово</button></>
+          : s.orderMode.kind === 'arrow' ? (s.drawPath.length
+            ? <>Стрелка: {s.drawPath.length} пров. — кликайте дальше или ведите мышью · ПКМ или Enter — готово · Esc — отмена <button class="mini ml" onClick={() => game.finishArrow()}>Готово</button></>
+            : <>Стрелка наступления: кликните цель — путь от фронта построится сам · или ведите мышью с зажатой кнопкой · Esc — отмена</>)
           : <>{s.orderMode.kind === 'attack' ? 'Куда наступать?' : s.orderMode.kind === 'siege' ? 'Какой вражеский город осадить?' : 'Какую область оборонять?'} — ПКМ по карте · Esc — отмена</>}
+      </div>}
+      {play && s.targetMode && <div class={'p order-banner' + (s.targetMode.kind === 'nuke' ? ' nuke-banner' : '')}>
+        <span class="grow">{s.targetMode.kind === 'drop'
+          ? `Десант: ${s.touch ? 'коснитесь' : 'кликните по'} цели в голубом круге — армия выбросится туда сразу`
+          : `☢ Ядерный удар: ${s.touch ? 'коснитесь' : 'кликните по'} провинции врага (будет подтверждение)`}</span>
+        <button class="mini ml" onClick={() => game.cancel()}>{s.touch ? 'Отменить' : 'Отменить (Esc)'}</button>
       </div>}
       {play && s.dealPick && s.deal && <div class="p order-banner deal-banner">
         Сделка: клик по нашей провинции — отдать, по провинции {game.shortName(s.deal.to)} — попросить · выбрано {s.deal.give.filter((x) => x.kind === 'province').length} / {s.deal.take.filter((x) => x.kind === 'province').length}
@@ -95,6 +105,7 @@ export function App({ game }: { game: Game }) {
       {play && <Toasts game={game} toasts={s.toasts} />}
       {play && s.notices.length > 0 && <Notices game={game} />}
       {s.modal && snap && <ModalView game={game} snap={snap} />}
+      <ConfirmHost />
     </>
   );
 }
@@ -110,7 +121,7 @@ function TopLeft({ game, cid, c, snap }: { game: Game; cid: string; c: CountrySt
           <Flag cid={cid} color={game.countryColors.get(cid)!} />
           <div>
             <div class="h">{game.countryNames.get(cid)}</div>
-            <div class="k small">Эпоха {ERA_ROMAN[era]} · {ERA_NAMES[era]} · {c.provinces} пров.</div>
+            <div class="k small">Эпоха {ERA_ROMAN[era]} · {ERA_NAMES[era]} · {c.provinces} пров.{snap.sandbox ? <b class="tag-sandbox" title="Песочница: всё открыто, казна бесконечна, ваши земли не взять"> · песочница</b> : snap.difficulty !== 'normal' ? <span title={DIFFICULTY[snap.difficulty]?.hint}> · {DIFFICULTY[snap.difficulty]?.name}</span> : null}</div>
             {c.ruler && hasPerson(c.gov) && (
               <button class="link small" title={`${GOV[c.gov].name} · легитимность ${Math.round(c.legitimacy)}`} onClick={() => game.openModal({ kind: 'ruler' })}>
                 ♛ {c.ruler.name}, {c.ruler.age} · {ARCHETYPES[c.ruler.archetype].name}{c.legitimacy < 20 ? ' · смута!' : ''}
@@ -278,9 +289,22 @@ function ArmyPanel({ game, army, snap, player }: { game: Game; army: Army; snap:
             {hideRare
               ? <button class="mini ml-auto" title="Редкие действия: расформировать армию" onClick={() => setMore(true)}>Ещё…</button>
               : <button class="mini red ml-auto" title="Распустить армию: половина людей вернётся в людские ресурсы, содержание перестанет списываться"
-                onClick={() => { if (confirm(`Расформировать «${army.name}»?`)) game.disband(army.id); }}>Расформировать</button>}
+                onClick={() => { askThen(`Расформировать «${army.name}»?`, () => { game.disband(army.id); }, { ok: 'Расформировать' }); }}>Расформировать</button>}
           </div>
         )}
+        {mine && army.men.para > 0 && (() => {
+          // десант (sim/airborne.ts): выброска в радиусе авиации с аэродрома
+          const why = game.dropReadyUI(army.id);
+          return (
+            <div class="row gap">
+              <button class="mini accent-btn" disabled={!!why} title={why ?? 'Кликните цель на карте в круге — армия выбросится туда сразу (раз в год)'} onClick={() => game.startDrop(army.id)}>
+                <Icon name="para" size={13} /> Выбросить десант…</button>
+              {why && <span class="k small">{why}</span>}
+              {army.men.para > 0 && army.men.para < sumMen(army.men) &&
+                <button class="mini" title="Отделить десантников в отдельную армию — выбрасываться может только чистый десант" onClick={() => game.split(army.id, 'para')}>Отделить десант</button>}
+            </div>
+          );
+        })()}
         <div class="stats small">
           <span class="k">Опыт</span><b title={`${army.exp.toFixed(1)} из 3`}>{stars}</b>
           <span class="k ml">Мораль</span><b class={army.morale < 0.35 ? 'neg' : ''}>{Math.round(army.morale * 100)}%</b>
@@ -623,9 +647,28 @@ function MapLegend({ mapMode }: { mapMode: MapMode }) {
   );
 }
 
+
+/** Сложность и песочница (sim/difficulty.ts): кнопки уровней + галочка песочницы */
+function RulesPick({ difficulty, sandbox, onChange, disabled }: { difficulty: Difficulty; sandbox: boolean; onChange?: (d: Difficulty, sb: boolean) => void; disabled?: boolean }) {
+  return (
+    <div class="rules-pick">
+      <div class="row gap center-row">
+        {DIFFICULTIES.map((d) => (
+          <button class={'mini' + (d === difficulty ? ' on' : '')} disabled={disabled} title={DIFFICULTY[d].hint} onClick={() => onChange?.(d, sandbox)}>{DIFFICULTY[d].name}</button>
+        ))}
+      </div>
+      <div class="k small center-txt">{DIFFICULTY[difficulty].hint}</div>
+      <label class="deal-t center-row" title="Для проверок: все технологии открыты, казна и люди бесконечны, найм и стройка мгновенно, ваши земли не взять и армии не теряют людей">
+        <input type="checkbox" disabled={disabled} checked={sandbox} onChange={() => onChange?.(difficulty, !sandbox)} /><span>Песочница (бессмертие, всё открыто)</span>
+      </label>
+    </div>
+  );
+}
+
 function PickCountry({ game, selected }: { game: Game; selected: number }) {
   const owner = game.owners.get(selected);
   const [fog, setFog] = useState(game.fogSingle);
+  const [rules, setRules] = useState(game.rulesSingle);
   return (
     <div class="pick">
       <div class="p pickbar">
@@ -634,6 +677,7 @@ function PickCountry({ game, selected }: { game: Game; selected: number }) {
         <label class="deal-t center-row" title="Чужие армии видны только у своих границ, у союзников и рядом с нашими армиями">
           <input type="checkbox" checked={fog} onChange={() => { game.fogSingle = !fog; setFog(!fog); }} /><span>Туман войны</span>
         </label>
+        {!game.loadingSave && <RulesPick difficulty={rules.difficulty} sandbox={rules.sandbox} onChange={(difficulty, sandbox) => { game.rulesSingle = { difficulty, sandbox }; setRules(game.rulesSingle); }} />}
       </div>
       {owner && (
         <div class="p pickcard">
@@ -894,6 +938,7 @@ function Lobby({ game, selected }: { game: Game; selected: number }) {
               <span>Туман войны{me?.host ? '' : ' (выбирает хост)'}</span>
             </label>
           )}
+          {lobby && !s.lobbySave && <RulesPick difficulty={lobby.difficulty ?? 'normal'} sandbox={!!lobby.sandbox} disabled={!me?.host} onChange={(d, sb) => game.lanRules(d, sb)} />}
           {lobby && me?.host && <SaveList game={game} mode="lan" />}
           {lobby && me?.host && <button class="btn-red" disabled={!allPicked} onClick={() => game.lanStart()}>{allPicked ? (s.lobbySave ? 'Продолжить игру' : 'Начать игру') : 'Ждём выбора стран…'}</button>}
           {lobby && !me?.host && <div class="k small">Игру начнёт хост, когда все выберут страны.</div>}
@@ -948,7 +993,7 @@ function NetBadge({ game }: { game: Game }) {
           <span class={'small ' + (p.online ? '' : 'k')}>{p.name}</span>
         </span>
       ))}
-      {game.isHost && <button class="mini ml" title="Начать новую партию — все вернутся в лобби" onClick={() => { if (confirm('Начать новую партию? Текущая будет потеряна.')) game.lanReset(); }}>Новая игра</button>}
+      {game.isHost && <button class="mini ml" title="Начать новую партию — все вернутся в лобби" onClick={() => { askThen('Начать новую партию? Текущая будет потеряна.', () => { game.lanReset(); }, { ok: 'Начать заново' }); }}>Новая игра</button>}
     </div>
   );
 }
@@ -1004,7 +1049,47 @@ function SoundBlock() {
       {slider('Общая', 'master')}
       {slider('Эффекты', 'sfx')}
       {slider('Музыка', 'music', sound.tracks.length ? undefined : 'Музыки пока нет — она появится, когда будут готовы треки')}
+      {sound.tracks.length > 0 && <MusicList off={st.musicOff ?? []} onToggle={(file) => {
+        const off = new Set(st.musicOff ?? []);
+        if (off.has(file)) off.delete(file); else off.add(file);
+        upd({ musicOff: [...off] });
+      }} />}
     </>
+  );
+}
+
+const ERA_SHORT = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
+/** Список треков (просьба 2026-12-12): прослушать и отключить ненужные — отключённые не играют в игре */
+function MusicList({ off, onToggle }: { off: string[]; onToggle: (file: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [, tick] = useState(0);
+  useEffect(() => sound.music.onChange(() => tick((x) => x + 1)), []);
+  const playing = sound.music.playing;
+  const on = sound.tracks.length - sound.tracks.filter((t) => off.includes(t.file)).length;
+  return (
+    <div class="music-list">
+      <button class="mini" onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} Треки · играют {on} из {sound.tracks.length}</button>
+      {open && (
+        <div class="music-rows">
+          {sound.tracks.map((t) => {
+            const isOn = !off.includes(t.file), now = playing === t.file;
+            return (
+              <div class={'music-row' + (isOn ? '' : ' off') + (now ? ' now' : '')}>
+                <button class="mini music-play" title={now ? 'Остановить' : 'Прослушать'} aria-label={now ? 'Остановить' : 'Прослушать'}
+                  onClick={() => (now ? sound.music.stopNow() : sound.music.preview(t.file))}>{now ? '■' : '▶'}</button>
+                <span class="grow music-t">{t.title ?? t.file}</span>
+                <span class="k small" title="Эпохи и настроение">{t.eras.map((e) => ERA_SHORT[e]).join(', ')} · {t.mood === 'war' ? 'война' : 'мир'}</span>
+                <label class="music-on" title={isOn ? 'Играет в игре — снимите, чтобы отключить' : 'Отключён — не играет в игре'}>
+                  <input type="checkbox" checked={isOn} onChange={() => onToggle(t.file)} />
+                </label>
+              </div>
+            );
+          })}
+          {on === 0 && <div class="k small">Все треки отключены — музыки в игре не будет.</div>}
+          {(sound.settings.muted || sound.settings.music <= 0) && <div class="k small">Музыка выключена ползунком или «Без звука» — прослушать не получится.</div>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1039,7 +1124,7 @@ function GameMenu({ game, snap }: { game: Game; snap: Snapshot }) {
           <div class="sep" />
           <SoundBlock />
           <div class="sep" />
-          <button class="btn" onClick={() => { if (confirm('Выйти в главное меню? Несохранённый прогресс одиночной игры пропадёт.')) location.reload(); }}>В главное меню</button>
+          <button class="btn" onClick={() => { askThen('Выйти в главное меню? Несохранённый прогресс одиночной игры пропадёт.', () => { location.reload(); }, { ok: 'Выйти в меню' }); }}>В главное меню</button>
         </div>
       </div>
     </div>

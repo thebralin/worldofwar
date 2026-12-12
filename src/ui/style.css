@@ -348,7 +348,8 @@ code { font-family: Consolas, monospace; font-size: 12px; color: var(--accent); 
 .army-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .corps-detail { display: flex; flex-direction: column; gap: 6px; }
 .city-row.on { border-color: var(--accent); background: #2a313a; }
-.order-banner { position: absolute; top: 62px; left: 50%; transform: translateX(-50%); padding: 8px 14px; font-size: 14px; border: 1px solid var(--accent); color: var(--accent); pointer-events: none; }
+/* 2026-12-12: снизу над меню — сверху панель страны выросла и прятала баннер */
+.order-banner { position: absolute; bottom: 68px; z-index: 4; left: 50%; transform: translateX(-50%); padding: 8px 14px; font-size: 14px; border: 1px solid var(--accent); color: var(--accent); pointer-events: none; }
 @media (max-width: 700px) { .army-grid { grid-template-columns: 1fr; } }
 
 /* ---------- боковая панель «Армия» (2026-11-20) ---------- */
@@ -610,3 +611,35 @@ html.touch, html.touch body { overscroll-behavior: none; -webkit-touch-callout: 
 .join-row .inp { letter-spacing: 3px; text-transform: uppercase; font-weight: 700; min-width: 0; }
 .room-invite .room-code { font-size: 20px; letter-spacing: 4px; color: #ffd34d; }
 .room-invite code { display: inline; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+
+/* своё окно подтверждения (вместо confirm браузера) — поверх всех окон */
+.modal-bg.ask-bg { z-index: 9; background: rgba(0, 0, 0, 0.5); }
+.modal.ask { width: min(380px, 100%); }
+.ask-text { font-size: 14px; line-height: 1.4; margin: 2px 0 10px; white-space: pre-line; }
+#ui.touch .modal.ask .btn, #ui.touch .modal.ask .btn-red { min-height: 44px; }
+/* сложность и песочница на экране выбора страны / в лобби */
+.rules-pick { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.center-txt { text-align: center; }
+.tag-sandbox { color: #7ee787; font-weight: 700; }
+/* очередь исследований */
+.tech-queue { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 0; }
+.tq-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 2px 1px 6px; border: 1px solid rgba(255,255,255,0.2); border-left-width: 3px; background: rgba(255,255,255,0.04); font-size: 12px; }
+.tq-chip b { color: #ffd34d; }
+.tq-btn { background: transparent; border: none; color: var(--muted); cursor: pointer; padding: 0 4px; font-size: 14px; line-height: 1; }
+.tq-btn:hover { color: var(--text); }
+.tn.queued { outline: 2px dashed #ffd34d; outline-offset: -2px; opacity: 1; }
+.tn.locked, .tn.future { cursor: pointer; }
+.tn-q { position: absolute; left: 2px; top: 2px; min-width: 16px; height: 16px; padding: 0 3px; background: #ffd34d; color: #111; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+/* список музыки в настройках */
+.music-list { display: flex; flex-direction: column; gap: 4px; }
+.music-rows { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow-y: auto; }
+.music-row { display: flex; align-items: center; gap: 6px; padding: 2px 4px; background: rgba(255,255,255,0.03); }
+.music-row.now { background: rgba(231, 194, 90, 0.12); }
+.music-row.off .music-t { color: var(--muted); text-decoration: line-through; }
+.music-play { width: 26px; padding: 0; justify-content: center; }
+.music-t { font-size: 13px; }
+.music-on input { width: 16px; height: 16px; }
+/* ядерное оружие в боковой «Армии» и баннер удара */
+.sb-nuke { display: flex; align-items: center; gap: 6px; padding: 5px 8px; margin-bottom: 4px; background: rgba(255, 77, 64, 0.08); border: 1px solid rgba(255, 77, 64, 0.35); }
+.nuke-ic { display: flex; }
+.order-banner.nuke-banner { border-color: #ff4d40; color: #ffd0cc; }

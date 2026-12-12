@@ -1,5 +1,8 @@
 // Игровой цикл симуляции. Общий для Web Worker (одиночная игра) и LAN-сервера (хост).
 import { SPEED_TPS } from '../data/config';
+import * as nuclear from './nuclear';
+import * as airborne from './airborne';
+import { isDifficulty } from './difficulty';
 import type { FromSim, MapData, SaveGame, Scenario, Snapshot, ToSim } from '../data/types';
 import * as fog from './fog';
 import * as air from './air';
@@ -106,6 +109,7 @@ export class SimRunner {
       case 'setPaused': if (m.paused || !conference.involvesPlayer(sim)) { sim.paused = m.paused; this.acc = 0; } break;
       case 'setPlayers': sim.players = new Set(m.players); sim.invalidateOpinions(); break;
       case 'setFog': sim.fog = m.on; break;
+      case 'setRules': sim.difficulty = isDifficulty(m.difficulty) ? m.difficulty : 'normal'; sim.sandbox = !!m.sandbox; sim.recomputeIncome(); break;
       // ручной приказ игрока: корпус какое-то время не перебивает его (sim/command.ts)
       case 'move': if (sim.armies.get(m.army)?.owner === m.country && sim.orderMove(m.country, m.army, m.target)) command.markManual(sim, m.army); break;
       case 'stop': { const a = sim.armies.get(m.army); if (a && a.owner === m.country && !a.inBattle) { a.path = []; a.progress = 0; command.markManual(sim, m.army); } break; }
@@ -123,6 +127,7 @@ export class SimRunner {
       case 'disbandMany': for (const id of m.armies) sim.disband(m.country, id); break;
       case 'disbandFleet': naval.disbandFleet(sim, m.country, m.fleet); break;
       case 'research': sim.setResearch(m.country, m.tech); break;
+      case 'researchQueue': sim.setResearchQueue(m.country, m.queue); break;
       case 'build': sim.build(m.country, m.province, m.building); break;
       case 'upgrade': sim.upgrade(m.country, m.army); break;
       case 'save': {
@@ -142,6 +147,9 @@ export class SimRunner {
       case 'forecast': return { type: 'forecast', requestId: m.requestId, forecast: sim.forecastAttack(m.country, m.army, m.target) };
       case 'buildShips': sim.buildShips(m.country, m.province, m.count ?? 1, m.cls ?? 'line'); break;
       case 'fleetMove': sim.fleetMove(m.country, m.fleet, m.target); break;
+      case 'buildNuke': nuclear.buildNuke(sim, m.country); break;
+      case 'nuke': nuclear.strike(sim, m.country, m.target); break;
+      case 'airDrop': if (airborne.airDrop(sim, m.country, m.army, m.target)) command.markManual(sim, m.army); break;
       case 'fleetStop': sim.fleetStop(m.country, m.fleet); break;
       case 'buildAir': air.buildAir(sim, m.country, m.province, m.count ?? 1); break;
       case 'airMission': air.setMission(sim, m.country, m.wing, m.mission, m.target ?? null); break;

@@ -2,6 +2,7 @@
 // легитимность с причинами изменения и кнопкой «Укрепить власть», правитель, наследник, что даёт власть,
 // смена формы правления карточками.
 import type { Game } from '../game/Game';
+import { askThen } from './Confirm';
 import { ARCHETYPES, FOCUS, GOV, RULER, TRAITS, bolsterCost, bolsterWait, deathChance, hasPerson, legitimacyTrend, type GovForm, type HeirFocus } from '../data/rulers';
 import { MOD_COUNT, MOD_RU, type Mods } from '../data/tech';
 import type { CountryState, Ruler, Snapshot } from '../data/types';
@@ -158,7 +159,7 @@ export function RulerWindow({ game, snap }: { game: Game; snap: Snapshot }) {
               {canChoose.map((x) => (
                 <div class="gov-form">
                   <div class="grow"><b class="small">{GOV[x].name}</b><div class="k small">{GOV[x].desc}</div></div>
-                  <button class="mini" onClick={() => { if (confirm(`Перейти к форме «${GOV[x].name}»? Легитимность −20${x === 'republic' ? ', сразу пройдут выборы' : ''}.`)) game.setGov(x); }}>Перейти</button>
+                  <button class="mini" onClick={() => { askThen(`Перейти к форме «${GOV[x].name}»? Легитимность −20${x === 'republic' ? ', сразу пройдут выборы' : ''}.`, () => { game.setGov(x); }, { ok: 'Перейти' }); }}>Перейти</button>
                 </div>
               ))}
             </div>

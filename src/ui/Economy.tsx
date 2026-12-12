@@ -1,5 +1,6 @@
 // Окна этапа 3: дерево технологий, экономика, постройки города.
 import type { Game } from '../game/Game';
+import { askThen } from './Confirm';
 import { TECHS, TECH_BY_ID, techCost } from '../data/tech';
 import { BUILDINGS, BUILDING_BY_ID, slotsFor } from '../data/buildings';
 import { GENERATIONS, availGen, branchBlock, missingFor } from '../data/units';
@@ -146,7 +147,7 @@ export function CityBuildings({ game, pid, snap, me }: { game: Game; pid: number
         {have.map((id) => <span class="b-chip" title={BUILDING_BY_ID.get(id)?.desc}>{BUILDING_BY_ID.get(id)?.name}</span>)}
         {k && (
           <button class="b-chip building" title="Строится. Нажмите, чтобы отменить стройку (вернётся цена за непостроенную часть)"
-            onClick={() => { if (confirm(`Отменить стройку «${BUILDING_BY_ID.get(k.building)?.name}»?`)) game.cmd((c) => ({ type: 'cancelBuild', country: c, province: pid })); }}>
+            onClick={() => { askThen(`Отменить стройку «${BUILDING_BY_ID.get(k.building)?.name}»?`, () => { game.cmd((c) => ({ type: 'cancelBuild', country: c, province: pid })); }, { ok: 'Отменить стройку' }); }}>
             {BUILDING_BY_ID.get(k.building)?.name} · {game.ticksToText(k.left)} ×
           </button>
         )}

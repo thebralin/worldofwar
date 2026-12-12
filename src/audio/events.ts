@@ -8,6 +8,8 @@ export function eventSfx(e: GameEvent, me: string | null): SfxId | null {
   if (!me) return null;
   switch (e.kind) {
     case 'battle': return e.winner === me ? 'victory' : e.loser === me ? 'defeat' : null;
+    case 'nuke': return 'nuke'; // слышно всем: такое не пропустить
+    case 'airDrop': return e.owner === me ? 'drop' : null;
     case 'navalBattle': return e.winner === me || e.loser === me ? 'naval' : null;
     case 'occupied': return e.by === me ? 'capture' : e.from === me ? 'lost' : null;
     case 'citySacked': return e.by === me ? 'coins' : e.from === me ? 'lost' : null;

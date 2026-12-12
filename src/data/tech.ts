@@ -131,6 +131,8 @@ export const TECHS: TechDef[] = [
   { id: 'machineguns', era: 5, branch: 'military', name: 'Пулемёты', desc: 'Пехота V — Пехота, +10% защиты пехоты; Противотанковые пушки (нужно железо); Горные егеря (если изучены горные войска)', cost: 16000, unitGen: { cls: 'inf', gen: 5 }, alsoGen: [{ cls: 'pike', gen: 5 }, { cls: 'mountain', gen: 2, ifOpen: true }], mods: { infDefense: 0.1 } },
   { id: 'tanks', era: 5, branch: 'military', name: 'Танки', desc: 'Броня V — Танки (нужна нефть, без неё — Драгуны)', cost: 17000, req: ['machineguns'], unitGen: { cls: 'cav', gen: 5 } },
   { id: 'aviation', era: 5, branch: 'military', name: 'Авиация', desc: 'Авиация II — Бипланы и бомбардировщики, открывает Аэродром; Дальний удар V — Тяжёлая артиллерия (нужна нефть, без неё — Артиллерия)', cost: 17000, unitGen: { cls: 'ranged', gen: 5 }, airGen: 2, building: 'airfield' },
+  { id: 'nuclear', era: 5, branch: 'military', name: 'Ядерное оружие', desc: 'Боеголовки (600 зол. и 600 пр., год): удар по врагу — армии гибнут, город разрушен, земля заражена на 10 лет. Весь мир отвернётся', cost: 26000, req: ['aviation', 'research_inst'] },
+  { id: 'airborne', era: 5, branch: 'military', name: 'Воздушно-десантные войска', desc: 'Десант I — Парашютисты: выброска с аэродрома в радиусе авиации', cost: 17500, req: ['aviation'], unitGen: { cls: 'para', gen: 1 } },
   { id: 'trenches', era: 5, branch: 'military', name: 'Окопная война', desc: '+15% обороны, Крепость → Укрепрайон', cost: 16000, mods: { defense: 0.15 }, building: 'fortline' },
   { id: 'assembly', era: 5, branch: 'economy', name: 'Конвейер', desc: '+30% производства', cost: 15500, mods: { production: 0.3 } },
   { id: 'electricity', era: 5, branch: 'economy', name: 'Электрификация', desc: '+20% золота, +10% науки', cost: 16500, req: ['assembly'], mods: { gold: 0.2, science: 0.1 } },
@@ -142,7 +144,7 @@ export const TECHS: TechDef[] = [
   { id: 'dreadnoughts', era: 5, branch: 'military', name: 'Линкоры', desc: 'Флот V: Линкоры (нужна нефть), Эсминцы, Подлодки; Авианосцы (нужна нефть)', cost: 16500, shipGen: 5 },
 
   // ---------- Эпоха VI: Современность ----------
-  { id: 'mechanized', era: 6, branch: 'military', name: 'Механизированные войска', desc: 'Пехота VI — Мотопехота (нужна нефть, без неё — Пехота); ПТРК; Горный спецназ (если изучены горные войска)', cost: 33000, unitGen: { cls: 'inf', gen: 6 }, alsoGen: [{ cls: 'pike', gen: 6 }, { cls: 'mountain', gen: 3, ifOpen: true }] },
+  { id: 'mechanized', era: 6, branch: 'military', name: 'Механизированные войска', desc: 'Пехота VI — Мотопехота (нужна нефть, без неё — Пехота); ПТРК; Горный спецназ и ВДВ (если открыты)', cost: 33000, unitGen: { cls: 'inf', gen: 6 }, alsoGen: [{ cls: 'pike', gen: 6 }, { cls: 'mountain', gen: 3, ifOpen: true }, { cls: 'para', gen: 2, ifOpen: true }] },
   { id: 'composite', era: 6, branch: 'military', name: 'Композитная броня', desc: 'Броня VI — Основные танки (нужна нефть)', cost: 35000, req: ['mechanized'], unitGen: { cls: 'cav', gen: 6 } },
   { id: 'missiles', era: 6, branch: 'military', name: 'Ракеты и реактивная авиация', desc: 'Дальний удар VI — РСЗО; Авиация III — Реактивные самолёты (нужна нефть)', cost: 35000, unitGen: { cls: 'ranged', gen: 6 }, airGen: 3 },
   { id: 'satellites', era: 6, branch: 'military', name: 'Спутниковая разведка', desc: '+10% атаки всех войск; Авиация IV — Ударные дроны', cost: 34000, req: ['missiles'], mods: { infAttack: 0.1, cavAttack: 0.1, rangedAttack: 0.1 }, airGen: 4 },

@@ -7,7 +7,8 @@ export type SfxId =
   | 'battleAncient' | 'battleGunpowder' | 'battleModern' | 'naval'
   | 'victory' | 'defeat' | 'capture' | 'lost'
   | 'war' | 'peace' | 'tech' | 'era' | 'built' | 'recruit'
-  | 'notice' | 'coins' | 'bad';
+  | 'notice' | 'coins' | 'bad'
+  | 'nuke' | 'drop';
 
 /** Что нужно рецепту: контекст, выход (шина эффектов), отправка на реверб и буфер белого шума */
 export interface SynthKit {
@@ -58,6 +59,7 @@ interface NoiseOpt { t: number; a?: number; d: number; peak: number; filter: Biq
 function noise(k: SynthKit, o: NoiseOpt) {
   const src = k.ctx.createBufferSource();
   src.buffer = k.noise;
+  if ((o.a ?? 0) + o.d > k.noise.duration - 0.2) src.loop = true; // длинный шум (ядерный взрыв) — по кругу
   // случайное место в буфере — чтобы одинаковые удары не звучали одинаково
   const offset = Math.random() * Math.max(0, k.noise.duration - o.d - 0.2);
   const f = k.ctx.createBiquadFilter();
@@ -158,6 +160,18 @@ export const SYNTH: Record<SfxId, (k: SynthKit, t: number) => void> = {
     boom(k, t + 0.7, 0.4);
     // пулемётная очередь
     for (let i = 0; i < 14; i++) noise(k, { t: t + 0.25 + i * 0.07, d: 0.04, peak: 0.2, filter: 'bandpass', freq: rnd(1600, 2100), q: 1.5, wet: 0.2 });
+  },
+  // ядерный взрыв: глухой удар, долгий нарастающий рокот и гул (просьба 2026-12-12)
+  nuke: (k, t) => {
+    boom(k, t + 0.05, 0.9);
+    boom(k, t + 0.25, 0.7);
+    noise(k, { t: t + 0.1, a: 0.6, d: 4.5, peak: 0.55, filter: 'lowpass', freq: 380, freqEnd: 60, wet: 0.5 });
+    noise(k, { t: t + 0.3, a: 1.2, d: 3.5, peak: 0.25, filter: 'bandpass', freq: 220, freqEnd: 90, q: 0.7, wet: 0.6 });
+  },
+  // десант: гул моторов самолёта, нарастает и уходит
+  drop: (k, t) => {
+    noise(k, { t, a: 0.8, d: 1.6, peak: 0.18, filter: 'bandpass', freq: 140, freqEnd: 180, q: 2.5, wet: 0.3 });
+    noise(k, { t: t + 0.1, a: 0.7, d: 1.5, peak: 0.1, filter: 'bandpass', freq: 300, freqEnd: 360, q: 3, wet: 0.3 });
   },
   naval: (k, t) => {
     boom(k, t, 0.45);

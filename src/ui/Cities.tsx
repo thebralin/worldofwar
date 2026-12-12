@@ -1,5 +1,6 @@
 // Город в панели провинции: уровень и рост, основание нового города, разграбление (решение 2026-11-19).
 import type { Game } from '../game/Game';
+import { askThen } from './Confirm';
 import { CITY, CITY_LEVELS, MAX_CITY_LEVEL, foundCostFor, plunderGold, yearsPerLevel } from '../data/cities';
 import { ECONOMY } from '../data/config';
 import type { Snapshot } from '../data/types';
@@ -197,7 +198,7 @@ export function SackCity({ game, pid, snap, me }: { game: Game; pid: number; sna
     <div class="row gap">
       <button class="mini red" disabled={!!why}
         title={`Разграбить: ≈ ${fmt(gold)} золота сразу. Город теряет уровень и одну постройку, хозяин сильно обидится (−30 к отношениям), угроза +3.${why ? `\n${why}` : ''}`}
-        onClick={() => { if (confirm(`Разграбить ${game.province(pid)?.name}? Город потеряет уровень.`)) game.sack(pid); }}>Разграбить</button>
+        onClick={() => { askThen(`Разграбить ${game.province(pid)?.name}? Город потеряет уровень.`, () => { game.sack(pid); }, { ok: 'Разграбить' }); }}>Разграбить</button>
       <span class={'small ' + (why ? 'k' : 'pos')}>{why ?? `≈ +${fmt(gold)} золота`}</span>
     </div>
   );

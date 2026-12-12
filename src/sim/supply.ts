@@ -3,6 +3,7 @@
 // вассалы, сюзерен). Армии сверх лимита теряют людей и мораль. Лимит ниже на чужой земле и падает с удалением
 // от своих земель. Работает над Simulation (как diplomacy.ts).
 import { UNIT_CLASSES, type Army } from '../data/types';
+import { invulnerable } from './difficulty';
 import { SUPPLY, depthMul, supplyBase } from '../data/supply';
 import { totalMen } from './battle';
 import * as cities from './cities';
@@ -69,7 +70,7 @@ export function supplyStep(sim: Simulation) {
     if (!dm) { dm = depthMap(sim, a.owner); depths.set(a.owner, dm); }
     const limit = supplyLimit(sim, a.owner, a.province, dm);
     a.supply = limit;
-    if (a.inBattle || limit <= 0) continue;
+    if (a.inBattle || limit <= 0 || invulnerable(sim, a.owner)) continue; // песочница: армии людей не тают
     // нагрузка: все армии нашей стороны в этой провинции
     const s = side(a.owner);
     const load = (byProv.get(a.province) ?? []).reduce((t, o) => t + (s.has(o.owner) ? totalMen(o) : 0), 0);

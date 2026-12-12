@@ -1,6 +1,10 @@
 // Ядро симуляции. Чистый TypeScript без DOM — работает в Web Worker,
 // а позже и на хосте сетевой игры. Детерминированное: одинаковые команды → одинаковый результат.
 import { CAL_RATE, ECONOMY, ERA_START_YEAR, GAME_YEAR } from '../data/config';
+import * as nuclear from './nuclear';
+import * as airborne from './airborne';
+import * as difficulty from './difficulty';
+import type { Difficulty } from './difficulty';
 import { BRANCHES, GENERATIONS, MEN_PER_UNIT, MOUNTAIN, MOUNTED, MOVE, NOT_MOUNTED, PER_UNIT, PURSUIT, SIEGE, SIEGE_CLASSES, availGen, branchBlock, branchRetired, calcUpgradeCost, fillClasses, genStats, perClass, recruitOffer, sumMen, upgradeTargets } from '../data/units';
 import { ERA_REQUIRED, MAX_ERA, TECH_BY_ID, TECHS, airGenFromTechs, gensFromTechs, techCost, techMods, type Mods } from '../data/tech';
 import { AIR } from '../data/air';
@@ -57,14 +61,14 @@ export interface SimSaveData {
   fleets?: Fleet[]; fleetCounter?: [string, number][]; shipTraining?: ShipTraining[]; navalIds?: { fleet: number; ship: number };
   blockaded?: number[]; navalLosses?: [number, number][];
   airWings?: AirWing[]; airTraining?: AirTraining[]; airIds?: { wing: number; training: number }; airCounter?: [string, number][];
-  airCover?: [string, number][]; bombed?: [number, number][]; elections?: Election[]; greatsUsed?: string[];
+  airCover?: [string, number][]; bombed?: [number, number][]; fallout?: [number, [number, number]][]; elections?: Election[]; greatsUsed?: string[];
   // города и колонии (2026-11-19); в старых сохранениях нет — уровни выставляются по населению
   cityLevel?: [number, number][]; cityGrowth?: [number, number][]; founding?: cities.Founding[]; sacked?: [number, number][]; colonies?: number[];
   corps?: Corps[]; nextCorpsId?: number; corpsCounter?: [string, number][];
   // освоение без войск и возраст колоний (2026-11-20)
   colonyYears?: [number, number][]; settleQueue?: [string, number[]][]; settleProgress?: [number, number][];
   // очереди построек и губернаторы (2026-11-20)
-  conference?: Conference | null; warScore?: [string, number][]; fog?: boolean;
+  conference?: Conference | null; warScore?: [string, number][]; fog?: boolean; difficulty?: Difficulty; sandbox?: boolean;
   payments?: Simulation['payments']; leases?: Simulation['leases']; pendingDeals?: Deal[]; nextDealId?: number;
   buildQueue?: [number, { country: string; items: string[] }][]; govFocus?: [string, CityFocus][]; cityFocus?: [number, { country: string; focus: CityFocus }][];
   tick: number; speed: number; era: number; rng: number; calUnits?: number;
@@ -134,6 +138,10 @@ export class Simulation {
   conference: Conference | null = null;
   /** туман войны (sim/fog.ts): настройка лобби; в старых сохранениях и тестах — выключен */
   fog = false;
+  /** сложность (sim/difficulty.ts): меняет доход и поведение ИИ; в старых сохранениях — «Полководец» */
+  difficulty: Difficulty = 'normal';
+  /** песочница (sim/difficulty.ts): у людей всё открыто, казна бесконечна, их земли не взять */
+  sandbox = false;
   warScore = new Map<string, number>();
   nextDealId = 1;
   // корпуса (sim/command.ts)
@@ -185,6 +193,8 @@ export class Simulation {
   airCover = new Map<string, number>();
   /** бомбимые города: провинция → сила 0..1 */
   bombed = new Map<number, number>();
+  /** заражение после ядерного удара (sim/nuclear.ts): провинция → [до какого тика, сила 0..1] */
+  fallout = new Map<number, [number, number]>();
   // правители (sim/rulers.ts)
   elections: Election[] = [];
   greatsUsed = new Set<string>();
@@ -255,6 +265,16 @@ export class Simulation {
     if (t.unitGen || t.alsoGen) c.gens = gensFromTechs(c.techs); // поколения веток — по всем изученным технологиям
     if (t.shipGen) c.shipGen = Math.max(c.shipGen, t.shipGen);
     if (t.airGen) c.airGen = Math.max(c.airGen ?? 0, t.airGen);
+  }
+
+  /** Песочница: все технологии сразу (sim/difficulty.ts) */
+  grantAllTechs(cid: string) {
+    const c = this.countries.get(cid);
+    if (!c) return;
+    for (const t of TECHS) if (!c.techs.includes(t.id)) { c.techs.push(t.id); this.applyTechEffects(c, t.id); }
+    c.research = null;
+    rulers.updateGov(this, c);
+    this.recomputeIncome();
   }
 
   /** Пары соседних провинций через реку (ключ min*8192+max), из map.rivers */
@@ -331,13 +351,13 @@ export class Simulation {
     // неассимилированная провинция (захвачена недавно) даёт меньше (sim/unrest.ts)
     const am = unrest.assimMul(this, pid);
     // бомбардировка (sim/air.ts): золото и производство города ниже
-    const bomb = this.bombed.size ? 1 - AIR.bombIncome * (this.bombed.get(pid) ?? 0) : 1;
+    const bomb = (this.bombed.size ? 1 - AIR.bombIncome * (this.bombed.get(pid) ?? 0) : 1) * (this.fallout.size ? nuclear.falloutMul(this, pid) : 1);
     return {
       gold: pop * ECONOMY.goldPerPop * mul * (1 + md.gold + coastal + bg) * (this.blockaded.has(pid) ? 1 - NAVAL.blockade : 1) * am.income * bomb,
       production: pop * ECONOMY.productionPerPop * mul * (1 + md.production + bp) * am.income * bomb,
       science: pop * ECONOMY.sciencePerPop * mul * (1 + md.science + bs) * am.income,
       // людские ресурсы от эпохи не растут; колонии людей не дают
-      manpower: this.colonies.has(pid) ? 0 : pop * ECONOMY.manpowerPerPop * (lv ? lv.manpower : ECONOMY.ruralManpowerMul) * am.manpower,
+      manpower: this.colonies.has(pid) ? 0 : pop * ECONOMY.manpowerPerPop * (lv ? lv.manpower : ECONOMY.ruralManpowerMul) * am.manpower * (this.fallout.size ? nuclear.falloutMul(this, pid) : 1),
     };
   }
 
@@ -425,6 +445,7 @@ export class Simulation {
       }
     }
     deals.applyLeases(this, base); // аренда ресурсов по сделкам
+    difficulty.sandboxResources(this);
   }
 
   atWar(a: string | null, b: string | null): boolean {
@@ -485,6 +506,7 @@ export class Simulation {
     deals.applyPayments(this); // ежегодные выплаты по сделкам
     for (const c of this.countries.values()) c.income.gold -= c.upkeep;
     for (const c of this.countries.values()) c.income.manpower *= 1 + this.mods(c.id).manpower;
+    difficulty.applyIncome(this);
   }
 
   // ---------------- армии ----------------
@@ -679,6 +701,7 @@ export class Simulation {
       const n = active.get(t.province) ?? 0;
       if (n >= cities.levelDef(this, t.province).training) { keep.push(t); continue; } // ждёт очереди
       active.set(t.province, n + 1);
+      if (this.sandbox && difficulty.invulnerable(this, t.country)) t.left = 1; // песочница: найм мгновенно
       if (--t.left > 0) { keep.push(t); continue; }
       const men = t.colonial ? COLONIZE.colonialMen : PER_UNIT[t.unit];
       // дивизия по шаблону: отряды одного найма собираются в свою армию (sim/templates.ts)
@@ -1022,6 +1045,8 @@ export class Simulation {
       c.science += c.income.science * k;
       c.manpower += c.income.manpower * k;
     }
+    difficulty.sandboxStep(this); // песочница: казна и технологии людей
+    nuclear.nuclearStep(this); // боеголовки, заражение, ИИ в отчаянии
     command.commandStep(this); // корпуса раздают приказы, армии соединяются
     this.moveArmies();
     naval.navalStep(this);
@@ -1045,8 +1070,13 @@ export class Simulation {
     if (this.tick % this.ticksPerYear === 0) {
       diplo.yearly(this); rulers.rulersYearly(this); cities.citiesYearly(this); colonies.coloniesYearly(this); exhaustion.exhaustionYearly(this); deals.dealsYearly(this);
     }
+    // ИИ выбрасывает десант (sim/airborne.ts) — только если десант вообще есть
+    if (this.tick % 12 === 3 && this.hasPara()) for (const c of this.countries.values()) if (c.alive && !this.players.has(c.id)) airborne.aiAirborne(this, c.id);
     runAI(this);
   }
+
+  /** Есть ли на карте десантные армии (чтобы не перебирать страны зря) */
+  private hasPara(): boolean { for (const a of this.armies.values()) if (a.men.para > 0) return true; return false; }
 
   /**
    * ИИ не входит в провинцию, где враг больше чем вдвое сильнее (считая наши армии, идущие туда же из той же
@@ -1125,9 +1155,12 @@ export class Simulation {
       const def = b.defenders.map((i) => this.armies.get(i)!).filter(Boolean);
       const startA = att.reduce((s, a) => s + totalMen(a), 0), startD = def.reduce((s, a) => s + totalMen(a), 0);
       b.ticks++;
+      // песочница: армии людей не теряют людей (запоминаем состав до раунда и возвращаем)
+      const keep = this.sandbox ? [...att, ...def].filter((a) => difficulty.invulnerable(this, a.owner)).map((a) => [a, { ...a.men }, a.morale] as const) : [];
       const res = att.length && def.length ? battleRound(att, def, this.battleEra(b.attackerCountry, b.defenderCountry), this.prov(b.province).terrain, this.rng, b.ticks, b.luckA, b.luckD,
           this.sideBonus(b.attackerCountry, b.province, false), this.sideBonus(b.defenderCountry, b.province, true))
         : { done: true, attackerWon: att.length > 0, attLoss: 0, defLoss: 0 };
+      for (const [a, men, morale] of keep) { a.men = men; a.morale = morale; }
       b.lossA = (b.lossA ?? 0) + res.attLoss; b.lossD = (b.lossD ?? 0) + res.defLoss;
       void startA; void startD;
       if (!res.done) continue;
@@ -1141,7 +1174,7 @@ export class Simulation {
       if (wc?.research && TECH_BY_ID.get(wc.research)?.branch === 'military') wc.science += Math.min(40, loss / 200);
       for (const l of losers) {
         l.inBattle = 0; l.crossed = false; delete l.river;
-        if (rout) { this.destroyArmy(l); continue; } // разгром: бежать некому
+        if (rout && !difficulty.invulnerable(this, l.owner)) { this.destroyArmy(l); continue; } // разгром: бежать некому
         rulers.onArmyLost(this, l.id, false); this.retreat(l);
       }
       this.events.push({
@@ -1235,6 +1268,8 @@ export class Simulation {
         s.note = colonies.colonizeBlock(this, country, pid) ?? undefined;
         if (s.note) continue; // стоим и ждём денег / недоступно
       }
+      // песочница: землю людей не взять — осада не идёт
+      if (ctrl !== null && (difficulty.invulnerable(this, own) || difficulty.invulnerable(this, ctrl))) { s.progress = 0; continue; }
       const base = ctrl === null ? colonies.colonizeTicks()
         : SIEGE.baseTicks * (own && this.capitals.get(own) === pid ? SIEGE.capitalMul : 1) * (this.isCity(pid) ? cities.levelDef(this, pid).siege : SIEGE.ruralMul);
       // отряды осадных веток (катапульты, пушки…) ускоряют осаду
@@ -1314,7 +1349,7 @@ export class Simulation {
       fleets: [...this.fleets.values()], fleetCounter: [...this.fleetCounter], shipTraining: this.shipTraining,
       navalIds: { fleet: this.nextFleetId, ship: this.nextShipTrainingId }, blockaded: [...this.blockaded], navalLosses: [...this.navalLosses],
       airWings: [...this.airWings.values()], airTraining: this.airTraining, airIds: { wing: this.nextAirId, training: this.nextAirTrainingId },
-      airCounter: [...this.airCounter], airCover: [...this.airCover], bombed: [...this.bombed],
+      airCounter: [...this.airCounter], airCover: [...this.airCover], bombed: [...this.bombed], fallout: [...this.fallout],
       elections: this.elections, greatsUsed: [...this.greatsUsed],
       cityLevel: [...this.cityLevel], cityGrowth: [...this.cityGrowth], founding: [...this.founding.values()], sacked: [...this.sacked],
       colonies: [...this.colonies],
@@ -1322,7 +1357,7 @@ export class Simulation {
       buildQueue: [...this.buildQueue].map(([p, e]) => [p, { country: e.country, items: [...e.items] }] as [number, { country: string; items: string[] }]),
       payments: this.payments.map((p) => ({ ...p })), leases: this.leases.map((l) => ({ ...l })),
       pendingDeals: [...this.pendingDeals.values()], nextDealId: this.nextDealId,
-      conference: this.conference ? JSON.parse(JSON.stringify(this.conference)) : null, warScore: [...this.warScore], fog: this.fog,
+      conference: this.conference ? JSON.parse(JSON.stringify(this.conference)) : null, warScore: [...this.warScore], fog: this.fog, difficulty: this.difficulty, sandbox: this.sandbox,
       govFocus: [...this.govFocus], cityFocus: [...this.cityFocus].map(([p, f]) => [p, { ...f }] as [number, { country: string; focus: CityFocus }]),
       corps: [...this.corps.values()], nextCorpsId: this.nextCorpsId, corpsCounter: [...this.corpsCounter],
       truces: [...this.truces],
@@ -1378,6 +1413,7 @@ export class Simulation {
     sim.airCounter = new Map(d.airCounter ?? []);
     sim.airCover = new Map(d.airCover ?? []);
     sim.bombed = new Map(d.bombed ?? []);
+    sim.fallout = new Map(d.fallout ?? []);
     sim.navalLosses = new Map(d.navalLosses ?? []);
     sim.elections = d.elections ?? [];
     sim.greatsUsed = new Set(d.greatsUsed ?? []);
@@ -1395,6 +1431,8 @@ export class Simulation {
     sim.govFocus = new Map(d.govFocus ?? []);
     sim.payments = d.payments ?? []; sim.leases = d.leases ?? [];
     sim.fog = d.fog ?? false;
+    sim.difficulty = difficulty.isDifficulty(d.difficulty) ? d.difficulty : 'normal';
+    sim.sandbox = d.sandbox ?? false;
     sim.conference = d.conference ?? null; sim.warScore = new Map(d.warScore ?? []);
     sim.pendingDeals = new Map((d.pendingDeals ?? []).map((x) => [x.id!, x])); sim.nextDealId = d.nextDealId ?? 1;
     sim.cityFocus = new Map(d.cityFocus ?? []);
@@ -1451,8 +1489,32 @@ export class Simulation {
     if (this.availableTechs(country).includes(tech)) c.research = tech;
   }
 
+  /**
+   * Очередь исследований (просьба владельца 2026-12-12): технологии по порядку; изученные и чужих эпох пропускаются,
+   * технология ждёт в очереди, пока не изучены её предпосылки (они обычно стоят в очереди раньше).
+   */
+  setResearchQueue(country: string, queue: string[]) {
+    const c = this.countries.get(country);
+    if (!c) return;
+    const seen = new Set<string>();
+    c.researchQueue = queue.filter((id) => TECH_BY_ID.has(id) && !c.techs.includes(id) && !seen.has(id) && !!seen.add(id)).slice(0, 30);
+    if (!c.research) this.pullQueue(c);
+  }
+  /** Взять из очереди первую доступную технологию */
+  private pullQueue(c: CountryState) {
+    const q = c.researchQueue;
+    if (!q?.length) return;
+    c.researchQueue = q.filter((id) => !c.techs.includes(id) && id !== c.research);
+    const avail = new Set(this.availableTechs(c.id));
+    const next = c.researchQueue.find((id) => avail.has(id));
+    if (!next) return;
+    c.research = next;
+    c.researchQueue = c.researchQueue.filter((id) => id !== next);
+  }
+
   private runResearch() {
     for (const c of this.countries.values()) {
+      if (c.alive && !c.research && c.researchQueue?.length && this.tick % 4 === 0) this.pullQueue(c);
       if (!c.alive || !c.research) continue;
       const t = TECH_BY_ID.get(c.research)!;
       const cost = techCost(t, c.provinces);
@@ -1461,6 +1523,7 @@ export class Simulation {
       c.techs.push(t.id);
       c.research = null;
       this.applyTechEffects(c, t.id);
+      this.pullQueue(c);
       if (t.feature) rulers.updateGov(this, c);
       this.events.push({ kind: 'techDone', country: c.id, tech: t.id });
       // новая эпоха
@@ -1517,6 +1580,7 @@ export class Simulation {
     for (const [pid, k] of [...this.construction]) {
       const own = this.owners.get(pid);
       if (!own || this.controllers.has(pid)) continue; // стройка стоит, пока город занят
+      if (this.sandbox && difficulty.invulnerable(this, own)) k.left = 1; // песочница: стройка мгновенно
       if (--k.left > 0) continue;
       this.construction.delete(pid);
       const list = this.buildings.get(pid) ?? [];
@@ -1672,6 +1736,7 @@ export class Simulation {
       airWings: [...this.airWings.values()].map((w) => ({ ...w })),
       airTraining: this.airTraining.map((t) => ({ ...t })),
       bombed: Object.fromEntries(this.bombed),
+      fallout: Object.fromEntries([...this.fallout].filter(([, v]) => v[0] > this.tick).map(([p, v]) => [p, v[1]])),
       elections: this.elections.map((e) => ({ ...e, candidates: e.candidates.map((r) => ({ ...r, traits: [...r.traits] })) })),
       cityLevels: Object.fromEntries(this.cityLevel),
       regionSize: this.regionSizes(),
@@ -1691,6 +1756,7 @@ export class Simulation {
       payments: this.payments.map((p) => ({ ...p })), leases: this.leases.map((l) => ({ ...l })),
       conference: this.conference ? JSON.parse(JSON.stringify(this.conference)) as Conference : null,
       fog: this.fog,
+      difficulty: this.difficulty, sandbox: this.sandbox,
       corps: [...this.corps.values()].map((k) => ({ ...k, armies: [...k.armies], template: { ...k.template }, order: cloneOrder(k.order), line: k.line ? [...k.line] : undefined, arrows: k.arrows?.map((a) => [...a]) })),
       truces: [...this.truces].filter(([, u]) => u > this.tick).map(([k, until]) => { const [a, b] = k.split('|'); return { a, b, until }; }),
       assim: Object.fromEntries([...this.assim].map(([p, e]) => [p, e.value])),
